@@ -14,6 +14,11 @@ export function mountTaskSelect(container: HTMLElement, shadow: ShadowRoot, valu
   const popup = document.createElement('div')
   popup.style.cssText = 'position:relative;z-index:2147483647'
   shadow.append(popup)
+  // The window listener in rc-select sees the closed shadow host as the click target.
+  // Keep clicks inside the selector from closing the popup before its option click runs.
+  const stopMouseDown = (event: MouseEvent) => event.stopPropagation()
+  container.addEventListener('mousedown', stopMouseDown)
+  popup.addEventListener('mousedown', stopMouseDown)
   const root = createRoot(container)
   let choices: PageActionTaskChoice[] = []
   let destroyed = false
@@ -53,6 +58,6 @@ export function mountTaskSelect(container: HTMLElement, shadow: ShadowRoot, valu
   return {
     update: next => { choices = next; loading = false; selected = undefined; render() },
     setBusy: next => { busy = next; render() },
-    destroy: () => { if (destroyed) return; destroyed = true; root.unmount(); popup.remove() },
+    destroy: () => { if (destroyed) return; destroyed = true; root.unmount(); container.removeEventListener('mousedown', stopMouseDown); popup.remove() },
   }
 }
