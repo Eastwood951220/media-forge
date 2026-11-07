@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchScrapedMovieCover } from '@/api/movie'
+import { fetchJavbusMovieCover, fetchScrapedMovieCover } from '@/api/movie'
 import { MovieCoverImage } from '../MovieCoverImage'
 
-vi.mock('@/api/movie', () => ({ fetchScrapedMovieCover: vi.fn() }))
+vi.mock('@/api/movie', () => ({ fetchScrapedMovieCover: vi.fn(), fetchJavbusMovieCover: vi.fn() }))
 
 const movie = {
   id: 'movie-1',
@@ -44,5 +44,31 @@ describe('MovieCoverImage', () => {
 
     expect(screen.getByAltText('AAA-001')).toHaveAttribute('src', movie.cover)
     expect(fetchScrapedMovieCover).not.toHaveBeenCalled()
+  })
+
+  it('loads an unscraped JavBus cover through the authenticated API', async () => {
+    vi.mocked(fetchJavbusMovieCover).mockResolvedValue(new Blob(['image'], { type: 'image/jpeg' }))
+    render(<MovieCoverImage movie={{ ...movie, cover: 'https://www.javbus.com/pics/cover/test_b.jpg', scraping_status: 'not_scraped' }} className="cover" />)
+
+    await waitFor(() => expect(screen.getByAltText('AAA-001')).toHaveAttribute('src', 'blob:scraped-cover'))
+    expect(fetchJavbusMovieCover).toHaveBeenCalledWith('movie-1', expect.any(AbortSignal), 'https://www.javbus.com/pics/cover/test_b.jpg')
+  })
+
+  it('uses the JavBus cover when a scraped local cover is missing', async () => {
+    vi.mocked(fetchScrapedMovieCover).mockRejectedValue(new Error('missing'))
+    vi.mocked(fetchJavbusMovieCover).mockResolvedValue(new Blob(['image'], { type: 'image/jpeg' }))
+    render(<MovieCoverImage movie={{ ...movie, cover: 'https://www.javbus.com/pics/cover/test_b.jpg' }} className="cover" />)
+
+    await waitFor(() => expect(screen.getByAltText('AAA-001')).toHaveAttribute('src', 'blob:scraped-cover'))
+    expect(fetchJavbusMovieCover).toHaveBeenCalledWith('movie-1', expect.any(AbortSignal), 'https://www.javbus.com/pics/cover/test_b.jpg')
+  })
+
+  it('shows a placeholder when the JavBus proxy cannot fetch the cover', async () => {
+    vi.mocked(fetchJavbusMovieCover).mockRejectedValue(new Error('unavailable'))
+    render(<MovieCoverImage movie={{ ...movie, cover: 'https://www.javbus.com/pics/cover/test_b.jpg', scraping_status: 'not_scraped' }} className="cover" />)
+
+    await waitFor(() => expect(fetchJavbusMovieCover).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByAltText('AAA-001')).not.toBeInTheDocument())
+    expect(screen.getByText('-')).toBeInTheDocument()
   })
 })

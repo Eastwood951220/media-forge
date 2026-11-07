@@ -88,6 +88,18 @@ export async function fetchScrapedMovieCover(id: string, signal?: AbortSignal, v
   return response.blob()
 }
 
+export async function fetchJavbusMovieCover(id: string, signal?: AbortSignal, coverUrl?: string): Promise<Blob> {
+  const token = getToken()
+  if (!token) throw new Error('Not authenticated')
+  const versionQuery = coverUrl ? `?v=${encodeURIComponent(coverUrl)}` : ''
+  const response = await fetch(`${baseURL.replace(/\/$/, '')}${BASE_URL}/${encodeURIComponent(id)}/javbus-cover${versionQuery}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal,
+  })
+  if (!response.ok) throw new Error('JavBus cover unavailable')
+  return response.blob()
+}
+
 export interface MovieStorageSyncPayload {
   movie_ids?: string[]
   filters?: MovieQueryParams

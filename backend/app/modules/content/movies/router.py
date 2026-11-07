@@ -1,9 +1,10 @@
 import json
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, not_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -24,6 +25,7 @@ from backend.app.modules.content.movies.storage_status import normalized_movie_s
 from backend.app.models.jellyfin_sync import JellyfinSyncState
 from backend.app.modules.jellyfin.sync import config_fingerprint
 from backend.app.modules.scraping.config import ScrapingConfigService
+from backend.app.modules.scraping.images import _fetch_artwork
 from backend.app.modules.scraping.paths import cloud_to_local
 from backend.app.modules.content.movies.storage_sync_api import (
     sync_movies_from_request,
@@ -232,3 +234,30 @@ def get_scraped_movie_cover(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scraped cover not found") from None
 
     return FileResponse(cover, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})
+
+
+@router.get("/{movie_id}/javbus-cover")
+def get_javbus_movie_cover(
+    movie_id: uuid.UUID, _current_user: CurrentUser, db: Session = Depends(get_db),
+) -> Response:
+    movie = db.get(Movie, movie_id)
+    try:
+        url = urlsplit(movie.cover or "") if movie else None
+        valid_port = url is not None and url.port is None
+    except ValueError:
+        url = None
+        valid_port = False
+    if (
+        url is None
+        or url.scheme != "https"
+        or url.hostname not in {"javbus.com", "www.javbus.com"}
+        or not valid_port
+        or url.username is not None
+        or not url.path.startswith("/pics/cover/")
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="JavBus cover not found")
+
+    image = _fetch_artwork(movie.cover, referer="https://www.javbus.com/", transport=None)
+    if image is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="JavBus cover unavailable")
+    return Response(image, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Movie } from '@/api/movie/types'
-import { fetchScrapedMovieCover } from '@/api/movie'
+import { fetchJavbusMovieCover, fetchScrapedMovieCover } from '@/api/movie'
 import { BlurredImage } from '@/components/BlurredImage'
 import styles from '../MovieListPage.module.less'
 
@@ -15,10 +15,12 @@ export function MovieCoverImage({ movie, className }: MovieCoverImageProps) {
   const [loaded, setLoaded] = useState<{ key: string; url: string } | null>(null)
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const scraped = movie.scraping_status === 'scraped' && Boolean(movie.scraping_folder)
-  const coverKey = `${movie.id}:${movie.scraping_folder ?? ''}:${movie.scraping_checked_at ?? ''}`
+  const javbusCover = /^https:\/\/(?:www\.)?javbus\.com\/pics\/cover\//i.test(movie.cover || '')
+  const needsBlob = scraped || javbusCover
+  const coverKey = `${movie.id}:${movie.cover}:${movie.scraping_folder ?? ''}:${movie.scraping_checked_at ?? ''}`
 
   useEffect(() => {
-    if (!scraped || visible) return
+    if (!needsBlob || visible) return
     const element = containerRef.current
     if (!element || typeof IntersectionObserver === 'undefined') {
       setVisible(true)
@@ -32,13 +34,20 @@ export function MovieCoverImage({ movie, className }: MovieCoverImageProps) {
     }, { rootMargin: '200px' })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [scraped, visible])
+  }, [needsBlob, visible])
 
   useEffect(() => {
-    if (!scraped || !visible) return
+    if (!needsBlob || !visible) return
     const controller = new AbortController()
     let url: string | null = null
-    fetchScrapedMovieCover(movie.id, controller.signal, movie.scraping_checked_at)
+    const fetchCover = scraped
+      ? fetchScrapedMovieCover(movie.id, controller.signal, movie.scraping_checked_at)
+          .catch((error: unknown) => {
+            if (!javbusCover || controller.signal.aborted) throw error
+            return fetchJavbusMovieCover(movie.id, controller.signal, movie.cover)
+          })
+      : fetchJavbusMovieCover(movie.id, controller.signal, movie.cover)
+    fetchCover
       .then((blob) => {
         if (controller.signal.aborted) return
         url = URL.createObjectURL(blob)
@@ -51,12 +60,12 @@ export function MovieCoverImage({ movie, className }: MovieCoverImageProps) {
       controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [coverKey, movie.id, movie.scraping_checked_at, scraped, visible])
+  }, [coverKey, movie.id, movie.scraping_checked_at, scraped, javbusCover, needsBlob, visible])
 
   const localSrc = loaded?.key === coverKey ? loaded.url : null
-  const src = scraped ? localSrc || (failedKey === coverKey ? movie.cover : '') : movie.cover
+  const src = needsBlob ? localSrc || (failedKey === coverKey && !javbusCover ? movie.cover : '') : movie.cover
 
-  if (!src && (!scraped || failedKey === coverKey)) return <span>-</span>
+  if (!src && (!needsBlob || failedKey === coverKey)) return <span>-</span>
   return (
     <div ref={containerRef} className={className}>
       <BlurredImage
