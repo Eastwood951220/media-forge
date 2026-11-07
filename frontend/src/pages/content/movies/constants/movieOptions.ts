@@ -16,6 +16,12 @@ export const MOVIE_STORAGE_STATUS_OPTIONS: SelectOption[] = [
     {value: "stored", label: "已存储"},
 ];
 
+export const MOVIE_MAGNET_TYPE_OPTIONS: SelectOption[] = [
+    {value: "chinese_sub", label: "有中字磁力"},
+    {value: "cracked", label: "有破解磁力"},
+    {value: "both", label: "两者都有"},
+];
+
 export const MOVIE_SCRAPING_STATUS_OPTIONS: SelectOption[] = [
     {value: "scraped", label: "已刮削"},
     {value: "not_scraped", label: "未刮削"},

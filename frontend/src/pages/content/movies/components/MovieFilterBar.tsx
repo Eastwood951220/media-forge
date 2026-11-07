@@ -3,7 +3,7 @@ import {Input, Select, InputNumber, DatePicker, Button, Space} from "antd";
 import {SearchOutlined, ReloadOutlined, SettingOutlined} from "@ant-design/icons";
 import type {MovieFilters} from "../hooks/useMovieFilters";
 import type {MovieFilterConfig, MovieFilterField} from "@/api/movie/types";
-import {JELLYFIN_WATCH_STATUS_OPTIONS, MOVIE_SCRAPING_STATUS_OPTIONS} from "../constants";
+import {JELLYFIN_WATCH_STATUS_OPTIONS, MOVIE_MAGNET_TYPE_OPTIONS, MOVIE_SCRAPING_STATUS_OPTIONS} from "../constants";
 import styles from "../MovieListPage.module.less";
 
 // Module-level constant — defines all filter items with their default order
@@ -19,6 +19,7 @@ const FILTER_ITEMS: {key: MovieFilterField; label: string; defaultOrder: number}
     {key: "series", label: "系列筛选", defaultOrder: 8},
     {key: "seriesNot", label: "排除系列", defaultOrder: 9},
     {key: "storageStatus", label: "存储状态", defaultOrder: 10},
+    {key: "magnetType", label: "磁力类型", defaultOrder: 24},
     {key: "scrapingStatus", label: "刮削状态", defaultOrder: 11},
     {key: "jellyfinWatchStatus", label: "Jellyfin 观看状态", defaultOrder: 21},
     {key: "jellyfinLastPlayedFrom", label: "最近观看开始", defaultOrder: 22},
@@ -63,7 +64,7 @@ export default function MovieFilterBar({filters, sort, filterConfig, onSearch, o
 
     const {search, selectedTask, selectedActors, selectedActorsNot, selectedTags, selectedTagsNot,
         selectedDirectors, selectedDirectorsNot, selectedMakers, selectedMakersNot,
-        selectedSeries, selectedSeriesNot, storageStatus, scrapingStatus, jellyfinWatchStatus,
+        selectedSeries, selectedSeriesNot, storageStatus, magnetType, scrapingStatus, jellyfinWatchStatus,
         ratingMin, ratingMax, actorsCountMin, actorsCountMax,
         releaseDateFrom, releaseDateTo, createdAtFrom, createdAtTo,
         jellyfinLastPlayedFrom, jellyfinLastPlayedTo,
@@ -90,6 +91,7 @@ export default function MovieFilterBar({filters, sort, filterConfig, onSearch, o
             {value: "storing", label: "入库中"},
             {value: "stored", label: "已存储"},
         ]} />,
+        magnetType: <Select className={styles.filterSelect} value={magnetType} onChange={(v) => patchForm({magnetType: v})} placeholder="磁力类型筛选" allowClear options={MOVIE_MAGNET_TYPE_OPTIONS} />,
         scrapingStatus: <Select className={styles.filterSelect} value={scrapingStatus} onChange={(v) => patchForm({scrapingStatus: v})} placeholder="刮削状态筛选" allowClear options={MOVIE_SCRAPING_STATUS_OPTIONS} />,
         jellyfinWatchStatus: <Select className={styles.filterSelect} value={jellyfinWatchStatus} onChange={(v) => patchForm({jellyfinWatchStatus: v})} placeholder="Jellyfin 观看状态筛选" allowClear options={JELLYFIN_WATCH_STATUS_OPTIONS} />,
         ratingMin: <InputNumber className={styles.filterNumber} placeholder="最低评分" min={0} max={5} step={0.1} value={ratingMin} onChange={(v) => patchForm({ratingMin: v ?? undefined})} />,

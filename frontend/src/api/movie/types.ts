@@ -106,7 +106,7 @@ export interface SelectOption<T = string> {
 export type MovieFilterField =
   | 'actors' | 'tags' | 'director' | 'maker' | 'series'
   | 'actorsNot' | 'tagsNot' | 'directorNot' | 'makerNot' | 'seriesNot'
-  | 'storageStatus' | 'scrapingStatus' | 'jellyfinWatchStatus' | 'ratingMin' | 'ratingMax'
+  | 'storageStatus' | 'scrapingStatus' | 'jellyfinWatchStatus' | 'magnetType' | 'ratingMin' | 'ratingMax'
   | 'actorsCountMin' | 'actorsCountMax'
   | 'releaseDateFrom' | 'releaseDateTo'
   | 'createdAtFrom' | 'createdAtTo'

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.app.modules.content.movies.filters import MovieListFilters, split_csv
+from backend.app.modules.content.movies.filters import CRACKED_MAGNET_TAGS, MovieListFilters, split_csv
 from backend.app.modules.content.movies.storage_status import normalized_movie_storage_status
 from shared.database.models.content import Movie
 
@@ -59,6 +59,14 @@ def movie_matches(movie: Movie, filters: MovieListFilters) -> bool:
         return False
     if filters.storage_status and normalized_movie_storage_status(movie) != filters.storage_status:
         return False
+    if filters.magnet_type:
+        magnets = [magnet for magnet in (movie.magnets or []) if (magnet.magnet_url or "").strip()]
+        has_sub = any(magnet.has_chinese_sub for magnet in magnets)
+        has_cracked = any(set(magnet.tags or []).intersection(CRACKED_MAGNET_TAGS) for magnet in magnets)
+        if filters.magnet_type in ("chinese_sub", "both") and not has_sub:
+            return False
+        if filters.magnet_type in ("cracked", "both") and not has_cracked:
+            return False
     if filters.scraping_status and movie.scraping_status != filters.scraping_status:
         return False
     if filters.jellyfin_watch_status and movie.jellyfin_watch_status != filters.jellyfin_watch_status:

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 VALID_FILTER_TYPES = {"actor", "tag", "director", "maker", "series"}
+CRACKED_MAGNET_TAGS = ("破解", "无码", "无码破解")
+MagnetType = Literal["chinese_sub", "cracked", "both"]
 
 
 @dataclass(frozen=True)
@@ -28,6 +31,7 @@ class MovieListFilters:
     created_at_from: str | None = None
     created_at_to: str | None = None
     storage_status: str | None = None
+    magnet_type: MagnetType | None = None
     scraping_status: str | None = None
     jellyfin_watch_status: str | None = None
     jellyfin_last_played_from: str | None = None

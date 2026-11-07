@@ -8,9 +8,9 @@ from sqlalchemy import Select, Text, and_, cast, false, func, not_, or_, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session, lazyload
 
-from backend.app.modules.content.movies.filters import MovieListFilters, split_csv
+from backend.app.modules.content.movies.filters import CRACKED_MAGNET_TAGS, MovieListFilters, split_csv
 from backend.app.modules.content.movies.storage_status import normalized_storage_status_expression
-from shared.database.models.content import Movie
+from shared.database.models.content import Movie, MovieMagnet
 
 ALLOWED_SORT_FIELDS = {
     "created_at": Movie.created_at,
@@ -65,6 +65,7 @@ def requires_python_fallback(db: Session, filters: MovieListFilters) -> bool:
         return False
     return bool(
         filters.storage_status
+        or filters.magnet_type
         or filters.source_task_id
         or filters.actors
         or filters.actors_not
@@ -143,6 +144,25 @@ def build_movie_list_statement(
         )
     if filters.scraping_status:
         conditions.append(Movie.scraping_status == filters.scraping_status)
+    if filters.magnet_type and dialect_name == "postgresql":
+        if filters.magnet_type in ("chinese_sub", "both"):
+            conditions.append(
+                select(MovieMagnet.id).where(
+                    MovieMagnet.movie_id == Movie.id,
+                    func.btrim(MovieMagnet.magnet_url) != "",
+                    MovieMagnet.has_chinese_sub.is_(True),
+                ).exists()
+            )
+        if filters.magnet_type in ("cracked", "both"):
+            conditions.append(
+                select(MovieMagnet.id).where(
+                    MovieMagnet.movie_id == Movie.id,
+                    func.btrim(MovieMagnet.magnet_url) != "",
+                    MovieMagnet.tags.op("&&")(
+                        postgresql.array([cast(tag, Text) for tag in CRACKED_MAGNET_TAGS]),
+                    ),
+                ).exists()
+            )
     if filters.jellyfin_watch_status:
         conditions.append(Movie.jellyfin_watch_status == filters.jellyfin_watch_status)
 

@@ -43,6 +43,7 @@ const INITIAL_FILTER_STATE: MovieFilterState = {
   selectedSeries: [],
   selectedSeriesNot: [],
   storageStatus: undefined,
+  magnetType: undefined,
   scrapingStatus: undefined,
   jellyfinWatchStatus: undefined,
   releaseDateFrom: null,

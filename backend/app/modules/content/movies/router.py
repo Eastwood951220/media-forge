@@ -1,6 +1,7 @@
 import json
 import uuid
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -86,6 +87,7 @@ def list_movies(
     created_at_from: str | None = Query(default=None),
     created_at_to: str | None = Query(default=None),
     storage_status: str | None = Query(default=None),
+    magnet_type: Literal["chinese_sub", "cracked", "both"] | None = Query(default=None),
     scraping_status: str | None = Query(default=None),
     jellyfin_watch_status: str | None = Query(default=None),
     jellyfin_last_played_from: str | None = Query(default=None),
@@ -124,6 +126,7 @@ def list_movies(
             created_at_from=created_at_from,
             created_at_to=created_at_to,
             storage_status=storage_status,
+            magnet_type=magnet_type,
             scraping_status=scraping_status,
             jellyfin_watch_status=jellyfin_watch_status,
             jellyfin_last_played_from=jellyfin_last_played_from,

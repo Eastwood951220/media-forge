@@ -20,6 +20,7 @@ export interface MovieFilterState {
     selectedSeries: string[];
     selectedSeriesNot: string[];
     storageStatus?: string;
+    magnetType?: 'chinese_sub' | 'cracked' | 'both';
     scrapingStatus?: string;
     jellyfinWatchStatus?: string;
     releaseDateFrom: Dayjs | null;
@@ -52,6 +53,7 @@ export interface MovieFilterParams {
     created_at_from?: string;
     created_at_to?: string;
     storage_status?: string;
+    magnet_type?: 'chinese_sub' | 'cracked' | 'both';
     scraping_status?: string;
     jellyfin_watch_status?: string;
     jellyfin_last_played_from?: string;
@@ -85,6 +87,7 @@ export function buildMovieFilterParams(state: MovieFilterState): MovieFilterPara
         created_at_from: state.createdAtFrom?.format("YYYY-MM-DD"),
         created_at_to: state.createdAtTo?.format("YYYY-MM-DD"),
         storage_status: state.storageStatus,
+        magnet_type: state.magnetType,
         scraping_status: state.scrapingStatus,
         jellyfin_watch_status: state.jellyfinWatchStatus,
         jellyfin_last_played_from: state.jellyfinLastPlayedFrom?.format("YYYY-MM-DD"),
@@ -140,6 +143,11 @@ export function buildMovieFilterDefaultState(config: MovieFilterConfig | undefin
                 break;
             case "storageStatus":
                 defaults.storageStatus = typeof defaultValue === "string" ? defaultValue : undefined;
+                break;
+            case "magnetType":
+                if (defaultValue === "chinese_sub" || defaultValue === "cracked" || defaultValue === "both") {
+                    defaults.magnetType = defaultValue;
+                }
                 break;
             case "scrapingStatus":
                 defaults.scrapingStatus = typeof defaultValue === "string" ? defaultValue : undefined;

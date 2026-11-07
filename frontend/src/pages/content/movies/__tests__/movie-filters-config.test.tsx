@@ -87,5 +87,6 @@ describe('movie filter configuration', () => {
     render(<Harness />, { wrapper })
 
     expect(await screen.findByText('刮削状态筛选')).toBeInTheDocument()
+    expect(screen.getByText('磁力类型筛选')).toBeInTheDocument()
   })
 })
