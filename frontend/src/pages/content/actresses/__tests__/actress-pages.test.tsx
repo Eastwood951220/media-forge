@@ -2,14 +2,27 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App } from 'antd'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ActressListPage from '../ActressListPage'
 import ActressDetailPage from '../ActressDetailPage'
 import { createTaskUrlRun } from '@/api/crawler/crawlTask'
 import { fetchActress, fetchActresses, getActressTags, updateActressTags } from '@/api/content/actresses'
+import { fetchJavbusMovieCover } from '@/api/movie'
 import { useImageBlurStore } from '@/stores/useImageBlurStore'
 
 const navigateMock = vi.hoisted(() => vi.fn())
+const createObjectURLDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+const revokeObjectURLDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
+
+afterEach(() => {
+  for (const [name, descriptor] of [
+    ['createObjectURL', createObjectURLDescriptor],
+    ['revokeObjectURL', revokeObjectURLDescriptor],
+  ] as const) {
+    if (descriptor) Object.defineProperty(URL, name, descriptor)
+    else Reflect.deleteProperty(URL, name)
+  }
+})
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigateMock,
@@ -25,6 +38,10 @@ vi.mock('@/api/content/actresses', () => ({
 
 vi.mock('@/api/crawler/crawlTask', () => ({
   createTaskUrlRun: vi.fn(),
+}))
+
+vi.mock('@/api/movie', () => ({
+  fetchJavbusMovieCover: vi.fn(),
 }))
 
 const profile = {
@@ -169,6 +186,25 @@ describe('Actress pages', () => {
 
     await user.click(screen.getByRole('button', { name: /NEW-001/ }))
     expect(navigateMock).toHaveBeenCalledWith({ to: '/content/movies', search: { search: 'NEW-001' } })
+  })
+
+  it('loads a JavBus recent movie cover through the authenticated cover API', async () => {
+    const cover = 'https://www.javbus.com/pics/cover/test.jpg'
+    const createObjectURL = vi.fn(() => 'blob:recent-movie-cover')
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+    vi.mocked(fetchJavbusMovieCover).mockResolvedValue(new Blob(['cover'], { type: 'image/jpeg' }))
+    vi.mocked(fetchActress).mockResolvedValue({
+      ...profile,
+      recent_movies: [{ id: 'movie-1', code: 'NEW-001', title: 'New Movie', cover, release_date: '2026-09-01' }],
+    })
+
+    const { unmount } = renderWithClient(<ActressDetailPage />)
+
+    await waitFor(() => expect(fetchJavbusMovieCover).toHaveBeenCalledWith('movie-1', expect.any(AbortSignal), cover))
+    expect(await screen.findByAltText('New Movie')).toHaveAttribute('src', 'blob:recent-movie-cover')
+    expect(createObjectURL).toHaveBeenCalled()
+    unmount()
   })
 
   it('does not open movie list when closing a recent movie image preview', async () => {

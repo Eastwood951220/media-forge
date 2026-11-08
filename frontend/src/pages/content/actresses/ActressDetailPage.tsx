@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeftOutlined, LinkOutlined, PlayCircleOutlined, UserOutlined } from '@ant-design/icons'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Avatar, Button, Empty, Modal, Radio, Select, Spin, Tag, Typography } from 'antd'
 import { createTaskUrlRun } from '@/api/crawler/crawlTask'
 import { fetchActress, getActressTags, updateActressTags } from '@/api/content/actresses'
+import { fetchJavbusMovieCover } from '@/api/movie'
 import type { ActressExternalLink, ActressRecentMovie } from '@/api/content/actresses'
 import { BlurredImage, useImagePreviewNavigationGuard } from '@/components/BlurredImage'
 import { queryKeys } from '@/api/queryKeys'
@@ -52,6 +53,30 @@ function RecentMovieCard({
   onOpen: (movie: ActressRecentMovie) => void
 }) {
   const imagePreviewGuard = useImagePreviewNavigationGuard()
+  const javbusCover = /^https:\/\/(?:www\.)?javbus\.com\/pics\/cover\//i.test(movie.cover)
+  const [loadedCover, setLoadedCover] = useState<{ key: string; url: string } | null>(null)
+  const coverKey = `${movie.id}:${movie.cover}`
+
+  useEffect(() => {
+    if (!javbusCover) return
+    const controller = new AbortController()
+    let objectUrl: string | null = null
+    fetchJavbusMovieCover(movie.id, controller.signal, movie.cover)
+      .then((blob) => {
+        if (controller.signal.aborted) return
+        objectUrl = URL.createObjectURL(blob)
+        setLoadedCover({ key: coverKey, url: objectUrl })
+      })
+      .catch(() => {
+        // Keep the image fallback when the authenticated cover is unavailable.
+      })
+    return () => {
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [coverKey, javbusCover, movie.cover, movie.id])
+
+  const coverSrc = javbusCover ? (loadedCover?.key === coverKey ? loadedCover.url : '') : movie.cover
 
   return (
     <article
@@ -71,7 +96,7 @@ function RecentMovieCard({
       }}
     >
       <BlurredImage
-        src={movie.cover}
+        src={coverSrc}
         alt={movie.title || movie.code}
         className={styles.movieCover}
         fallback={<VideoFallback />}
