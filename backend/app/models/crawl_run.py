@@ -21,6 +21,11 @@ class CrawlRun(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=True,
         index=True,
     )
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     task_name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     crawl_mode: Mapped[str] = mapped_column(String(50), nullable=False, default="incremental")

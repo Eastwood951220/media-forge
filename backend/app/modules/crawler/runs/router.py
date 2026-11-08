@@ -153,9 +153,9 @@ def _owned_run_query(
 ):
     query = (
         db.query(CrawlRun)
-        .join(CrawlTask, CrawlRun.task_id == CrawlTask.id)
+        .outerjoin(CrawlTask, CrawlRun.task_id == CrawlTask.id)
         .options(noload(CrawlRun.detail_tasks))
-        .filter(CrawlTask.owner_id == owner_id)
+        .filter(or_(CrawlTask.owner_id == owner_id, CrawlRun.owner_id == owner_id))
     )
     if task_id is not None:
         query = query.filter(CrawlRun.task_id == task_id)

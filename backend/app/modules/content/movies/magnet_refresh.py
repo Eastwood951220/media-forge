@@ -18,27 +18,6 @@ from shared.database.models.content import Movie
 MAGNET_REFRESH_TASK_NAME = "磁力更新"
 
 
-def _ensure_display_task(db: Session, owner_id: uuid.UUID) -> CrawlTask:
-    task = db.scalar(
-        select(CrawlTask).where(
-            CrawlTask.owner_id == owner_id,
-            CrawlTask.name == MAGNET_REFRESH_TASK_NAME,
-        )
-    )
-    if task is not None:
-        return task
-    task = CrawlTask(
-        name=MAGNET_REFRESH_TASK_NAME,
-        storage_location="",
-        owner_id=owner_id,
-        is_skip=True,
-        status="idle",
-    )
-    db.add(task)
-    db.flush()
-    return task
-
-
 def _movie_belongs_to_user(movie: Movie, owner_task_ids: set[uuid.UUID]) -> bool:
     owner_task_id_strs = {str(task_id) for task_id in owner_task_ids}
     return any(str(task_id) in owner_task_id_strs for task_id in (movie.source_task_ids or []))
@@ -57,10 +36,10 @@ def create_magnet_refresh_run(db: Session, owner_id: uuid.UUID, movie_ids: list[
     if not valid_movies:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="没有可更新的电影")
 
-    display_task = _ensure_display_task(db, owner_id)
     run = CrawlRun(
-        task_id=display_task.id,
-        task_name=display_task.name,
+        task_id=None,
+        owner_id=owner_id,
+        task_name=MAGNET_REFRESH_TASK_NAME,
         status="queued",
         crawl_mode="magnet_refresh",
         queued_at=datetime.now(),
@@ -72,7 +51,7 @@ def create_magnet_refresh_run(db: Session, owner_id: uuid.UUID, movie_ids: list[
         has_source_url = bool(str(movie.source_url or "").strip())
         db.add(CrawlRunDetailTask(
             run_id=run.id,
-            task_name=display_task.name,
+            task_name=MAGNET_REFRESH_TASK_NAME,
             code=movie.code,
             source_url=movie.source_url or "",
             source_name=movie.source_name or "",

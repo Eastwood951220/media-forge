@@ -776,10 +776,19 @@ def test_create_magnet_refresh_run_accepts_single_and_batch_ids(client, db_sessi
     assert single.json()["data"]["crawl_mode"] == "magnet_refresh"
     assert batch.status_code == 201
     assert batch.json()["data"]["crawl_mode"] == "magnet_refresh"
+    assert single.json()["data"]["task_id"] is None
+    assert batch.json()["data"]["task_id"] is None
+    assert db_session.query(CrawlTask).filter(CrawlTask.owner_id == test_user.id).count() == 1
+    runs = client.get("/api/crawler/runs", headers=auth_headers)
+    assert runs.status_code == 200
+    run_ids = {row["id"] for row in runs.json()["rows"]}
+    assert {single.json()["data"]["id"], batch.json()["data"]["id"]} <= run_ids
+    from backend.app.modules.crawler.runs.router import _owned_run_query
+    assert _owned_run_query(db_session, uuid.uuid4()).count() == 0
     assert len(enqueued) == 2
 
 
-def test_magnet_refresh_creates_display_task_and_skipped_missing_source_url(client, db_session, auth_headers, test_user, monkeypatch) -> None:
+def test_magnet_refresh_creates_no_task_and_skips_missing_source_url(client, db_session, auth_headers, test_user, monkeypatch) -> None:
     from backend.app.models.crawl_run import CrawlRunDetailTask
     from backend.app.models.crawl_task import CrawlTask
     from shared.database.models.content import Movie
@@ -798,8 +807,8 @@ def test_magnet_refresh_creates_display_task_and_skipped_missing_source_url(clie
 
     assert response.status_code == 201
     run_id = uuid.UUID(response.json()["data"]["id"])
-    display_task = db_session.query(CrawlTask).filter(CrawlTask.owner_id == test_user.id, CrawlTask.name == "磁力更新").one()
-    assert str(display_task.id) == response.json()["data"]["task_id"]
+    assert response.json()["data"]["task_id"] is None
+    assert db_session.query(CrawlTask).filter(CrawlTask.owner_id == test_user.id).count() == 1
     detail = db_session.query(CrawlRunDetailTask).filter(CrawlRunDetailTask.run_id == run_id).one()
     assert detail.code == "MISS-001"
     assert detail.status == "skipped"
@@ -831,7 +840,7 @@ def test_execute_magnet_refresh_updates_only_magnets(db_session, test_user, monk
     db_session.add(movie)
     db_session.flush()
     old_source_task_ids = list(movie.source_task_ids)
-    run = CrawlRun(task_id=task.id, task_name=task.name, status="running", crawl_mode="magnet_refresh", queued_at=datetime.now())
+    run = CrawlRun(task_id=None, owner_id=test_user.id, task_name="磁力更新", status="running", crawl_mode="magnet_refresh", queued_at=datetime.now())
     db_session.add(run)
     db_session.flush()
     detail = CrawlRunDetailTask(

@@ -28,6 +28,8 @@ def _is_deleted_instance_validation_error(exc: ValidationError) -> bool:
 
 
 def run_owner_id(db: Session, run: CrawlRun) -> str | None:
+    if run.owner_id is not None:
+        return str(run.owner_id)
     if run.task_id is None:
         return None
     task = db.get(CrawlTask, run.task_id)
