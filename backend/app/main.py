@@ -37,6 +37,8 @@ from backend.app.modules.dashboard.router import router as dashboard_router
 from backend.app.modules.health.router import router as health_router
 from backend.app.modules.init.router import router as init_router
 from backend.app.modules.scraping.router import router as scraping_router
+from backend.app.modules.scraping.linkage.router import router as linkage_router
+from backend.app.modules.scraping.linkage.worker import linkage_worker
 from backend.app.modules.jellyfin.router import router as jellyfin_router
 from backend.app.modules.jellyfin.scheduler import jellyfin_watch_scheduler
 from backend.app.models.scraping_task import ScrapingTask
@@ -142,12 +144,14 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         crawler_schedule_scheduler.load_enabled_schedules()
         backup_scheduler.start()
         jellyfin_watch_scheduler.start()
+        linkage_worker.start()
     else:
         logger.warning("Backend not initialized — only init endpoints available.")
 
     yield
 
     # Shutdown
+    linkage_worker.shutdown()
     event_bus.close()
     crawler_schedule_scheduler.shutdown()
     backup_scheduler.shutdown()
@@ -198,6 +202,7 @@ app.include_router(storage_config_router)
 app.include_router(storage_index_router)
 app.include_router(storage_tasks_router)
 app.include_router(scraping_router)
+app.include_router(linkage_router)
 app.include_router(jellyfin_router)
 from backend.app.modules.settings.router import router as settings_router
 app.include_router(settings_router)

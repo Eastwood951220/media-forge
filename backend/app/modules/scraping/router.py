@@ -1,6 +1,5 @@
 import uuid
 from typing import Literal
-from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
@@ -13,9 +12,8 @@ from backend.app.modules.scraping.config import (
     validate_scrape_root,
 )
 from backend.app.modules.scraping.metatube import list_metatube_providers
-from backend.app.modules.scraping.scan import scan_directory, schedule_scan_after_strm
+from backend.app.modules.scraping.scan import scan_directory
 from backend.app.modules.scraping.schemas import ScrapingConfigUpdate
-from backend.app.modules.scraping.strm import run_strm_generation
 from backend.app.modules.scraping.tasks.schemas import ScrapingTaskCreate
 from backend.app.modules.scraping.tasks.logs import read_scraping_item_logs
 from backend.app.modules.scraping.tasks.serializers import item_to_dict, task_to_dict
@@ -79,19 +77,17 @@ def list_scraping_directories(
 
 
 @router.post("/strm/run")
-def run_scraping_strm(_current_user: CurrentUser) -> dict:
+def run_scraping_strm(current_user: CurrentUser, db: Session = Depends(get_db)) -> dict:
+    from backend.app.modules.scraping.linkage.service import create_job
     config = ScrapingConfigService().get_raw_config()
     reason = validate_run_config(config)
     if reason is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=reason)
-    from pathlib import Path
-    from backend.app.modules.jellyfin.refresh import snapshot_strm_files, schedule_refresh_after_strm
-    before = snapshot_strm_files(Path(str(config.get("scrape_root") or ""))) if config.get("jellyfin_auto_refresh_enabled") else {}
-    result = run_strm_generation(config)
-    if result.success:
-        schedule_scan_after_strm(config)
-        schedule_refresh_after_strm(config, before)
-    return success(data=asdict(result))
+    # Resolve manual targets from the live directory scan after generation, not historical storage tasks.
+    job = create_job(db, current_user.id, config, movie_ids=[])
+    db.commit()
+    return success(data={"success": True, "status_code": None,
+                         "message": "联动任务已加入队列，可在下方查看执行进度", "job_id": str(job.id)})
 
 
 @router.post("/scan")

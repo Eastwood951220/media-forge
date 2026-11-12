@@ -113,7 +113,15 @@ def run_item(
         return
 
     start_item_step(db, item, owner_id, "locate_folder", "定位影片文件夹")
-    folder, cloud_folder = _resolve_folder(movie, config)
+    fixed_folder = dict(config.get("linkage_folders") or {}).get(str(movie.id))
+    if fixed_folder:
+        cloud_folder = fixed_folder
+        folder = cloud_to_local(str(config.get("scrape_root") or ""),
+                                str(config.get("media_root") or "/media"), fixed_folder)
+        if folder is not None and not folder.is_dir():
+            folder = None
+    else:
+        folder, cloud_folder = _resolve_folder(movie, config)
     if folder is None:
         item.status = "skipped"
         item.error_message = "目标文件夹不存在"

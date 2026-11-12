@@ -9,6 +9,7 @@ export type ScrapingTaskStatus =
 export type ScrapingItemStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped'
 
 export interface ScrapingTask {
+  linkage_job_id?: string | null
   id: string
   status: ScrapingTaskStatus
   total_count: number

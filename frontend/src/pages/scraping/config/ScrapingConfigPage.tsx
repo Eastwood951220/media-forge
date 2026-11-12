@@ -30,6 +30,8 @@ import {
 } from '@/api/scraping/scrapingConfig'
 import { FullWidthNumberInput, SavedSecretInput } from '@/components/common'
 import DirectoryPathInput from './components/DirectoryPathInput'
+import LinkageJobsCard from './components/LinkageJobsCard'
+import { useQueryClient } from '@tanstack/react-query'
 import SourcePriorityList from './components/SourcePriorityList'
 import JellyfinConfigSection from './components/JellyfinConfigSection'
 import { getErrorMessage, isFormValidationError } from './utils/error'
@@ -56,6 +58,7 @@ const DEFAULT_BASE_URL = 'http://192.168.0.36:12333'
 
 export default function ScrapingConfigPage() {
   const { message } = App.useApp()
+  const queryClient = useQueryClient()
   const [form] = Form.useForm<FormValues>()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -189,8 +192,9 @@ export default function ScrapingConfigPage() {
     try {
       await persist(await form.validateFields())
       const result = await runScrapingStrm()
+      void queryClient.invalidateQueries({ queryKey: ['scraping', 'linkage'] })
       if (result.success) {
-        message.success(result.message || 'STRM 生成已触发')
+        message.success(result.message || '联动任务已加入队列')
       } else {
         message.error(result.message || 'STRM 生成失败')
       }
@@ -415,6 +419,7 @@ export default function ScrapingConfigPage() {
             </div>
           </div>
         </Form>
+        <LinkageJobsCard />
       </Spin>
     </div>
   )

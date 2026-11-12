@@ -45,10 +45,11 @@ export default function TaskListPage() {
           <Button size="small" onClick={() => void navigate({ to: '/scraping/tasks/$id', params: { id: record.id } })}>
             详情
           </Button>
+          {record.linkage_job_id && <Button size="small" onClick={() => void navigate({ to: '/scraping/config' })}>联动记录</Button>}
           {['queued', 'running'].includes(record.status) && (
             <Button size="small" danger onClick={() => void list.cancel(record.id)}>取消</Button>
           )}
-          {['failed', 'partial_failed', 'cancelled'].includes(record.status) && (
+          {!record.linkage_job_id && ['failed', 'partial_failed', 'cancelled'].includes(record.status) && (
             <Button size="small" onClick={() => void list.retry(record.id)}>重试</Button>
           )}
         </Space>

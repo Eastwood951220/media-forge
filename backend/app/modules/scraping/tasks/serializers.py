@@ -7,6 +7,7 @@ def task_to_dict(task: ScrapingTask) -> dict:
     return {
         "id": str(task.id),
         "status": task.status,
+        "linkage_job_id": str(task.linkage_job_id) if task.linkage_job_id else None,
         "total_count": task.total_count,
         "success_count": task.success_count,
         "failed_count": task.failed_count,

@@ -249,3 +249,8 @@ The eye control requests the persisted value through an authenticated, non-cache
 API. Revealed values are separate from form edits, so viewing does not overwrite
 configuration on save. Storage API Token, scraping API Key, MetaTube Token and
 Jellyfin API Key support this. Agent tokens stored only as hashes cannot be recovered.
+
+
+### 联动执行记录
+
+刮削配置页的 `components/LinkageJobsCard.tsx` 展示持久化联动进度，使用 `api/scraping/linkage` 与 TanStack Query 每 5 秒刷新。手动 STRM 触发返回受理结果与 `job_id`，页面刷新对应联动查询。关联刮削任务的 `linkage_job_id` 用于引导用户回到联动记录统一重试，避免创建脱离联动的重复任务。

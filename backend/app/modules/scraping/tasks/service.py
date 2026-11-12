@@ -27,6 +27,7 @@ class ScrapingTaskService:
         user_id: uuid.UUID,
         *,
         config: dict,
+        commit: bool = True,
     ) -> ScrapingTask:
         if not movie_ids:
             raise ValueError("至少选择一部电影")
@@ -71,8 +72,11 @@ class ScrapingTaskService:
                 status="pending",
                 step="prepare",
             ))
-        self.db.commit()
-        self.db.refresh(task)
+        if commit:
+            self.db.commit()
+            self.db.refresh(task)
+        else:
+            self.db.flush()
         return task
 
     def get_task(self, task_id: uuid.UUID, user_id: uuid.UUID) -> ScrapingTask:
@@ -112,6 +116,8 @@ class ScrapingTaskService:
 
     def retry_task(self, task_id: uuid.UUID, user_id: uuid.UUID, *, config: dict) -> ScrapingTask:
         task = self.get_task(task_id, user_id)
+        if task.linkage_job_id is not None:
+            raise ValueError("请在联动执行记录中重试该任务，避免重复执行")
         if task.status not in {"failed", "partial_failed", "cancelled"}:
             raise ValueError("只有失败、部分失败或已取消的任务可以重试")
         movie_ids = [

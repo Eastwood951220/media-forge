@@ -1,199 +1,136 @@
-import threading
-from pathlib import Path
+"""Storage completion now registers durable linkage instead of spawning delayed HTTP calls."""
+from datetime import datetime, timezone, timedelta
 from unittest.mock import Mock
 
-from backend.app.models.storage_task import StorageMainTask
+import pytest
+
+from backend.app.models.storage_task import StorageMainTask, StorageSubTask
+from backend.app.models.media_linkage import MediaLinkageJob
+from backend.app.modules.scraping.linkage.service import register_storage_completion
+from backend.app.modules.scraping.linkage import stages
 from backend.app.modules.scraping import trigger
-from backend.app.modules.scraping.strm import StrmRunResult
-from backend.tests.conftest import TestingSessionLocal
+from shared.database.models.content import Movie
 
 
-class FakeRuntime:
-    def __init__(self, pending: int = 0) -> None:
-        self.pending = pending
-
-    def pending_main_task_count(self) -> int:
-        return self.pending
+def _config(tmp_path):
+    return {"base_url": "https://strm.example", "api_key": "secret", "directory_id": 1,
+            "trigger_delay_seconds": 30, "scrape_root": str(tmp_path), "metatube_url": "http://meta"}
 
 
-class BrokenRuntime:
-    def pending_main_task_count(self) -> int:
-        raise RuntimeError("redis unavailable")
+def _completed_storage(db, user):
+    movie = Movie(code="A-001", source_name="A-001")
+    db.add(movie)
+    db.flush()
+    main = StorageMainTask(alias="a", display_name="a", source="single", storage_mode="single",
+                           status="completed", created_by=user.id)
+    db.add(main)
+    db.flush()
+    sub = StorageSubTask(main_task_id=main.id, movie_id=movie.id, storage_mode="single",
+                         status="completed", finished_at=datetime.now(timezone.utc))
+    db.add(sub)
+    db.flush()
+    db.refresh(main)
+    return main, sub
 
 
-def _prepare_trigger(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("APP_CONFIG_DIR", str(tmp_path))
-    (tmp_path / "scraping.conf").write_text(
-        "base_url=https://example.com\n"
-        "api_key=secret-key\n"
-        "directory_id=4\n"
-        "trigger_delay_seconds=10\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(trigger, "_sleep", lambda seconds: None)
-    monkeypatch.setattr(trigger, "get_session_factory", lambda: TestingSessionLocal)
-    monkeypatch.setattr(trigger, "_generation", 4)
+def test_storage_completion_and_linkage_are_one_transaction(db_session, admin_user, tmp_path):
+    main, _ = _completed_storage(db_session, admin_user)
+    job = register_storage_completion(db_session, main, _config(tmp_path))
+    assert job.source_storage_task_id == main.id
+    assert job.created_by == admin_user.id
+    db_session.rollback()
+    assert db_session.query(MediaLinkageJob).count() == 0
 
 
-def test_skips_when_the_worker_is_busy(monkeypatch, tmp_path: Path) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    called = Mock()
-    monkeypatch.setattr(trigger, "run_strm_generation", called)
-
-    trigger._run_after_delay(trigger._generation, 10, FakeRuntime(), lambda: False)
-
-    called.assert_not_called()
+def test_duplicate_completion_does_not_create_another_job(db_session, admin_user, tmp_path):
+    main, _ = _completed_storage(db_session, admin_user)
+    first = register_storage_completion(db_session, main, _config(tmp_path))
+    second = register_storage_completion(db_session, main, _config(tmp_path))
+    assert first.id == second.id
+    assert db_session.query(MediaLinkageJob).count() == 1
 
 
-def test_skips_when_the_redis_queue_has_tasks(monkeypatch, tmp_path: Path) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    called = Mock()
-    monkeypatch.setattr(trigger, "run_strm_generation", called)
+def test_retry_with_new_completion_is_a_new_generation(db_session, admin_user, tmp_path):
+    main, sub = _completed_storage(db_session, admin_user)
+    first = register_storage_completion(db_session, main, _config(tmp_path))
+    first.step, first.status = "done", "success"
+    sub.finished_at += timedelta(minutes=1)
+    second = register_storage_completion(db_session, main, _config(tmp_path))
+    assert first.id != second.id
 
-    trigger._run_after_delay(trigger._generation, 10, FakeRuntime(pending=1), lambda: True)
 
-    called.assert_not_called()
+def test_failed_subtasks_are_not_automatically_scraped(db_session, admin_user, tmp_path):
+    main, sub = _completed_storage(db_session, admin_user)
+    sub.status = "failed"
+    assert register_storage_completion(db_session, main, _config(tmp_path)) is None
 
 
-def test_skips_when_the_database_has_pending_tasks(
-    monkeypatch,
-    tmp_path: Path,
-    db_session,
-    test_user,
-    caplog,
-) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    db_session.add(
-        StorageMainTask(
-            alias="a",
-            display_name="a",
-            source="single",
-            storage_mode="single",
-            status="queued",
-            created_by=test_user.id,
-        )
-    )
+def test_unconfigured_strm_does_not_register_job(db_session, admin_user, tmp_path):
+    main, _ = _completed_storage(db_session, admin_user)
+    assert register_storage_completion(db_session, main, {}) is None
+
+
+def test_drain_callback_only_wakes_persistent_worker(monkeypatch):
+    from backend.app.modules.scraping.linkage.worker import linkage_worker
+    start = Mock()
+    monkeypatch.setattr(linkage_worker, "start", start)
+    trigger.schedule_strm_after_storage_drain(object(), is_worker_idle=lambda: True)
+    start.assert_called_once()
+
+
+def test_skips_when_the_database_has_pending_tasks(db_session, admin_user, monkeypatch):
+    from backend.app.modules.storage.worker import runner
+    from backend.app.modules.storage.runtime.redis_state import StorageRuntimeState
+    db_session.add(StorageMainTask(alias="busy", display_name="busy", source="single",
+                                  storage_mode="single", status="queued", created_by=admin_user.id))
     db_session.commit()
-    called = Mock()
-    monkeypatch.setattr(trigger, "run_strm_generation", called)
-
-    with caplog.at_level("WARNING"):
-        trigger._run_after_delay(trigger._generation, 10, FakeRuntime(), lambda: True)
-
-    called.assert_not_called()
-    assert "Cannot confirm storage tasks are idle" not in caplog.text
+    monkeypatch.setattr(runner, "is_storage_worker_idle", lambda: True)
+    monkeypatch.setattr(StorageRuntimeState, "pending_main_task_count", lambda self: 0)
+    assert not stages.storage_idle(db_session)
 
 
-def test_skips_when_the_queue_cannot_be_verified(monkeypatch, tmp_path: Path) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    called = Mock()
-    monkeypatch.setattr(trigger, "run_strm_generation", called)
-
-    trigger._run_after_delay(trigger._generation, 10, BrokenRuntime(), lambda: True)
-
-    called.assert_not_called()
-
-
-def test_skips_a_stale_generation(monkeypatch, tmp_path: Path) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    called = Mock()
-    monkeypatch.setattr(trigger, "run_strm_generation", called)
-
-    trigger._run_after_delay(trigger._generation - 1, 10, FakeRuntime(), lambda: True)
-
-    called.assert_not_called()
+def test_successful_subtask_commit_already_contains_recoverable_linkage(db_session, admin_user, tmp_path, monkeypatch):
+    from backend.app.modules.storage.worker.task_processor import publish_main_with_recomputed_counts
+    from backend.app.modules.storage.tasks.repository import StorageTaskRepository
+    from backend.app.modules.scraping.config import ScrapingConfigService
+    main, sub = _completed_storage(db_session, admin_user)
+    main.status = "running"
+    monkeypatch.setattr(ScrapingConfigService, "get_raw_config", lambda self: _config(tmp_path))
+    publish_main_with_recomputed_counts(db_session, StorageTaskRepository(db_session), main, _config(tmp_path))
+    db_session.expire_all()
+    job = db_session.query(MediaLinkageJob).one()
+    assert job.movie_ids == [str(sub.movie_id)]
+    assert main.status == "running"  # A crash before finalization cannot lose the linkage intent.
 
 
-def test_runs_when_all_checks_pass(monkeypatch, tmp_path: Path) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    calls: list[dict] = []
-
-    def fake_run(config):
-        calls.append(dict(config))
-        return StrmRunResult(success=True, status_code=200, message="HTTP 200")
-
-    monkeypatch.setattr(trigger, "run_strm_generation", fake_run)
-
-    trigger._run_after_delay(trigger._generation, 10, FakeRuntime(), lambda: True)
-
-    assert len(calls) == 1
-    assert calls[0]["base_url"] == "https://example.com"
-    assert calls[0]["api_key"] == "secret-key"
-    assert calls[0]["directory_id"] == 4
+def test_pending_batch_merges_later_successful_subtasks(db_session, admin_user, tmp_path):
+    main, _ = _completed_storage(db_session, admin_user)
+    first = register_storage_completion(db_session, main, _config(tmp_path))
+    movie = Movie(code="B-002", source_name="B-002")
+    db_session.add(movie)
+    db_session.flush()
+    db_session.add(StorageSubTask(main_task_id=main.id, movie_id=movie.id, storage_mode="single",
+                                  status="completed", finished_at=datetime.now(timezone.utc)))
+    db_session.flush()
+    db_session.refresh(main)
+    merged = register_storage_completion(db_session, main, _config(tmp_path))
+    assert merged.id == first.id
+    assert len(merged.movie_ids) == 2
 
 
-def test_schedule_skips_an_unconfigured_service(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("APP_CONFIG_DIR", str(tmp_path))
-    monkeypatch.setattr(trigger, "_generation", 4)
-
-    trigger.schedule_strm_after_storage_drain(FakeRuntime(), is_worker_idle=lambda: True)
-
-    assert trigger._generation == 4
+@pytest.fixture(autouse=True)
+def local_realtime_only(monkeypatch):
+    from backend.app.modules.realtime.bus import event_bus
+    monkeypatch.setattr(event_bus, "_publish_redis", lambda event: None)
 
 
-def test_schedule_waits_then_runs(monkeypatch, tmp_path: Path) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    finished = threading.Event()
-
-    def fake_run(config):
-        finished.set()
-        return StrmRunResult(success=True, status_code=200, message="HTTP 200")
-
-    monkeypatch.setattr(trigger, "run_strm_generation", fake_run)
-
-    trigger.schedule_strm_after_storage_drain(FakeRuntime(), is_worker_idle=lambda: True)
-
-    assert finished.wait(1.0) is True
-
-
-def test_successful_strm_generation_schedules_scan(monkeypatch, tmp_path: Path) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    scheduled: list[dict] = []
-    monkeypatch.setattr(
-        trigger,
-        "run_strm_generation",
-        lambda config: StrmRunResult(success=True, status_code=200, message="HTTP 200"),
-    )
-    monkeypatch.setattr(
-        trigger,
-        "schedule_scan_after_strm",
-        lambda config: scheduled.append(dict(config)),
-    )
-
-    trigger._run_after_delay(trigger._generation, 10, FakeRuntime(), lambda: True)
-
-    assert len(scheduled) == 1
-    assert scheduled[0]["directory_id"] == 4
-
-
-def test_failed_strm_generation_does_not_schedule_scan(monkeypatch, tmp_path: Path) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    scheduled: list[dict] = []
-    monkeypatch.setattr(
-        trigger,
-        "run_strm_generation",
-        lambda config: StrmRunResult(success=False, status_code=500, message="HTTP 500: down"),
-    )
-    monkeypatch.setattr(
-        trigger,
-        "schedule_scan_after_strm",
-        lambda config: scheduled.append(dict(config)),
-    )
-
-    trigger._run_after_delay(trigger._generation, 10, FakeRuntime(), lambda: True)
-
-    assert scheduled == []
-
-
-def test_failure_is_only_logged(monkeypatch, tmp_path: Path, caplog) -> None:
-    _prepare_trigger(monkeypatch, tmp_path)
-    monkeypatch.setattr(
-        trigger,
-        "run_strm_generation",
-        lambda config: StrmRunResult(success=False, status_code=500, message="HTTP 500: down"),
-    )
-
-    with caplog.at_level("WARNING"):
-        trigger._run_after_delay(trigger._generation, 10, FakeRuntime(), lambda: True)
-
-    assert "STRM generation failed" in caplog.text
+def test_completion_signature_is_stable_after_reload_and_timezone_change(db_session, admin_user, tmp_path):
+    main, sub = _completed_storage(db_session, admin_user)
+    first = register_storage_completion(db_session, main, _config(tmp_path))
+    first.status, first.step = "success", "done"
+    db_session.commit()
+    db_session.expire_all()
+    assert register_storage_completion(db_session, main, _config(tmp_path)).id == first.id
+    timestamp = sub.finished_at.replace(tzinfo=timezone.utc)
+    sub.finished_at = timestamp.astimezone(timezone(timedelta(hours=8)))
+    assert register_storage_completion(db_session, main, _config(tmp_path)).id == first.id

@@ -15,6 +15,9 @@ class ScrapingTask(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Index("idx_scraping_tasks_created_by_status", "created_by", "status"),
     )
 
+    linkage_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("media_linkage_jobs.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
     status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
     total_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     success_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

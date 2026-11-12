@@ -50,10 +50,11 @@ export default function TaskDetailPage() {
         title="刮削任务"
         extra={(
           <Space>
+            {task.linkage_job_id && <Button onClick={() => void navigate({ to: '/scraping/config' })}>查看联动记录</Button>}
             {['queued', 'running'].includes(task.status) && (
               <Button danger onClick={() => void detail.cancel()}>取消任务</Button>
             )}
-            {['failed', 'partial_failed', 'cancelled'].includes(task.status) && (
+            {!task.linkage_job_id && ['failed', 'partial_failed', 'cancelled'].includes(task.status) && (
               <Button onClick={() => void handleRetry()}>重试失败项</Button>
             )}
           </Space>

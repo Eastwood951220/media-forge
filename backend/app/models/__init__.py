@@ -19,6 +19,7 @@ from backend.app.models.scraping_task import ScrapingTask, ScrapingTaskItem
 from backend.app.models.storage_task import StorageMainTask, StorageSubTask
 from backend.app.models.user import User
 from backend.app.models.jellyfin_sync import JellyfinSyncState
+from backend.app.models.media_linkage import MediaLinkageJob
 
 __all__ = [
     "User",
@@ -39,4 +40,5 @@ __all__ = [
     "ScrapingTask",
     "ScrapingTaskItem",
     "JellyfinSyncState",
+    "MediaLinkageJob",
 ]

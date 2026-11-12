@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +18,9 @@ import {
   syncJellyfinWatch,
   testJellyfinConnection,
 } from '@/api/jellyfin'
+
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('@/api/scraping/linkage', () => ({ listLinkageJobs: vi.fn().mockResolvedValue({ rows: [], total: 0 }), retryLinkageJob: vi.fn() }))
 
 vi.mock('@/api/jellyfin', () => ({
   getJellyfinWatchStatus: vi.fn(),
@@ -58,10 +62,11 @@ const savedConfig = {
 }
 
 function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <AntApp>
+    <QueryClientProvider client={client}><AntApp>
       <ScrapingConfigPage />
-    </AntApp>,
+    </AntApp></QueryClientProvider>,
   )
 }
 

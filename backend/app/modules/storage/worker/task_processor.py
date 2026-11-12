@@ -18,10 +18,13 @@ from backend.app.modules.storage.worker.provider_session import (
 logger = logging.getLogger(__name__)
 
 
-def publish_main_with_recomputed_counts(db: Session, repository, main_task: StorageMainTask) -> None:
+def publish_main_with_recomputed_counts(db: Session, repository, main_task: StorageMainTask, linkage_config: dict | None = None) -> None:
     from backend.app.modules.storage.tasks.events import publish_storage_main_updated
 
     repository.recompute_counts(main_task)
+    if linkage_config is not None:
+        from backend.app.modules.scraping.linkage.service import register_storage_completion
+        register_storage_completion(db, main_task, linkage_config)
     db.flush()
     db.commit()
     publish_storage_main_updated(main_task)
@@ -35,6 +38,8 @@ def process_main_task(runtime, provider_factory, config_service, task_id: str) -
     from backend.app.modules.storage.worker.steps import execute_subtask_pipeline
     from shared.database.session import get_session_factory
 
+    from backend.app.modules.scraping.config import ScrapingConfigService
+    linkage_config = ScrapingConfigService().get_raw_config()
     factory = get_session_factory()
     with factory() as db:
         repository = StorageTaskRepository(db)
@@ -43,6 +48,8 @@ def process_main_task(runtime, provider_factory, config_service, task_id: str) -
         if main_task is None:
             return False
 
+        from backend.app.modules.scraping.linkage.service import reset_idle_waits
+        reset_idle_waits(db)
         main_task.status = "running"
         main_task.started_at = main_task.started_at or datetime.now(timezone.utc)
         db.commit()
@@ -78,7 +85,7 @@ def process_main_task(runtime, provider_factory, config_service, task_id: str) -
             except Exception as exc:
                 mark_provider_creation_failed(subtask, str(main_task.id), exc)
                 has_failure = True
-                publish_main_with_recomputed_counts(db, repository, main_task)
+                publish_main_with_recomputed_counts(db, repository, main_task, linkage_config)
                 continue
 
             context = StorageWorkerContext(
@@ -124,7 +131,7 @@ def process_main_task(runtime, provider_factory, config_service, task_id: str) -
                 sync_movie_storage_after_subtask(db, context)
                 logger.exception("Storage subtask %s failed", subtask.id)
 
-            publish_main_with_recomputed_counts(db, repository, main_task)
+            publish_main_with_recomputed_counts(db, repository, main_task, linkage_config)
 
             close_storage_provider(client)
 
@@ -138,6 +145,6 @@ def process_main_task(runtime, provider_factory, config_service, task_id: str) -
             main_task.status = "completed"
 
         main_task.finished_at = datetime.now(timezone.utc)
-        publish_main_with_recomputed_counts(db, repository, main_task)
+        publish_main_with_recomputed_counts(db, repository, main_task, linkage_config)
 
     return True

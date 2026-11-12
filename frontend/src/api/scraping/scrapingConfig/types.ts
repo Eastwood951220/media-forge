@@ -40,6 +40,7 @@ export interface ScrapingConfigUpdate {
 }
 
 export interface ScrapingRunResult {
+  job_id?: string
   success: boolean
   status_code: number | null
   message: string

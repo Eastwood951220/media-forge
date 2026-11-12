@@ -106,8 +106,9 @@ def _worker_loop(generation: int | None = None) -> None:
 def _claim_next_task(db) -> ScrapingTask | None:
     task = (
         db.query(ScrapingTask)
-        .filter(ScrapingTask.status == "queued")
+        .filter(ScrapingTask.status == "queued", ScrapingTask.linkage_job_id.is_(None))
         .order_by(ScrapingTask.created_at.asc(), ScrapingTask.id.asc())
+        .with_for_update(skip_locked=True)
         .first()
     )
     if task is None:
@@ -139,6 +140,8 @@ def run_task(task_id: uuid.UUID) -> None:
         config["metadata_sources"] = normalize_metadata_sources(config.get("metadata_sources"))
         config["metatube_url"] = config.get("metatube_url") or runtime_config.get("metatube_url", "")
         config["metatube_token"] = runtime_config.get("metatube_token", "")
+        if task.linkage_job_id and runtime_config.get("metatube_url") != config.get("metatube_url"):
+            raise ValueError("MetaTube 地址已变更，不能向旧地址发送当前密钥")
 
         items = [item for item in task.items if item.status == "pending"]
         cancelled = False
@@ -221,7 +224,7 @@ def _recompute(task: ScrapingTask, db, *, task_id: uuid.UUID | None = None) -> N
 
 
 def cleanup_interrupted_scraping_tasks(db) -> int:
-    rows = db.query(ScrapingTask).filter(ScrapingTask.status == "running").all()
+    rows = db.query(ScrapingTask).filter(ScrapingTask.status == "running", ScrapingTask.linkage_job_id.is_(None)).all()
     now = datetime.now(timezone.utc)
     interrupted_items: list[tuple[ScrapingTaskItem, str]] = []
     for task in rows:
