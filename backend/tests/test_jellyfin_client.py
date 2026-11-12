@@ -39,3 +39,17 @@ def test_client_reports_missing_root_and_http_failure_without_key() -> None:
     with pytest.raises(JellyfinError) as error:
         denied.get_virtual_folders()
     assert "secret-key" not in str(error.value)
+
+
+def test_backend_client_preserves_movie_watch_sync_query() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/Items"
+        assert dict(request.url.params) == {
+            "userId": "root-id", "startIndex": "200", "limit": "200",
+            "recursive": "true", "includeItemTypes": "Movie",
+            "fields": "Path", "enableUserData": "true",
+        }
+        return httpx.Response(200, json={"Items": [], "TotalRecordCount": 200})
+
+    client = JellyfinClient("http://jellyfin:8096", "secret-key", transport=httpx.MockTransport(handler))
+    assert client.get_items("root-id", 200, 200)["Items"] == []

@@ -3,56 +3,26 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from urllib.parse import quote
 
 import httpx
 
 from backend.app.modules.scraping.images import ArtworkResult, _fetch_artwork, _save_image
 from backend.app.modules.scraping.paths import normalize_code
 from backend.app.modules.scraping.source_types import SourceMetadata
+from shared.integrations.metatube.client import MetaTubeClient
 
 logger = logging.getLogger(__name__)
 SOURCE_PATTERN = re.compile(r"^metatube:([A-Za-z0-9][A-Za-z0-9_-]{0,63})$")
-TIMEOUT = httpx.Timeout(30.0)
-PROVIDERS_TIMEOUT = httpx.Timeout(8.0)
 
 
 def is_metatube_source(source: str) -> bool:
     return SOURCE_PATTERN.fullmatch(source) is not None
 
 
-def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"} if token else {}
-
-
-def _data(response: httpx.Response) -> object:
-    response.raise_for_status()
-    payload = response.json()
-    if not isinstance(payload, dict) or "data" not in payload:
-        raise ValueError("MetaTube 返回格式无效")
-    return payload["data"]
-
-
 def list_metatube_providers(
     base_url: str, *, transport: httpx.BaseTransport | None = None,
 ) -> list[str]:
-    if not base_url:
-        return []
-    with httpx.Client(timeout=PROVIDERS_TIMEOUT, transport=transport) as client:
-        data = _data(client.get(f"{base_url.rstrip('/')}/v1/providers"))
-    if not isinstance(data, dict) or not isinstance(data.get("movie_providers"), dict):
-        raise ValueError("MetaTube 影片来源列表格式无效")
-    return sorted(
-        (name for name in data["movie_providers"] if is_metatube_source(f"metatube:{name}")),
-        key=str.casefold,
-    )
-
-
-def _movie_image_url(base_url: str, kind: str, provider: str, movie_id: str) -> str:
-    return (
-        f"{base_url.rstrip('/')}/v1/images/{kind}/"
-        f"{quote(provider, safe='')}/{quote(movie_id, safe='')}"
-    )
+    return MetaTubeClient(base_url, transport=transport).list_movie_providers()
 
 
 def fetch_metatube_movie(
@@ -65,16 +35,9 @@ def fetch_metatube_movie(
 ) -> SourceMetadata | None:
     if not base_url or not is_metatube_source(f"metatube:{provider}"):
         return None
-    base_url = base_url.rstrip("/")
     try:
-        with httpx.Client(timeout=TIMEOUT, transport=transport) as client:
-            results = _data(client.get(
-                f"{base_url}/v1/movies/search",
-                params={"q": code, "provider": provider, "fallback": "false"},
-                headers=_headers(token),
-            ))
-            if not isinstance(results, list):
-                raise ValueError("MetaTube 搜索结果格式无效")
+        with MetaTubeClient(base_url, token, transport=transport) as client:
+            results = client.search_movies(code, provider)
             wanted = normalize_code(code)
             match = next((item for item in results if isinstance(item, dict)
                           and str(item.get("provider") or "").casefold() == provider.casefold()
@@ -83,16 +46,12 @@ def fetch_metatube_movie(
             if match is None:
                 return None
             movie_id = str(match["id"])
-            info = _data(client.get(
-                f"{base_url}/v1/movies/{quote(provider, safe='')}/{quote(movie_id, safe='')}",
-                params={"lazy": "true"},
-                headers=_headers(token),
-            ))
+            info = client.get_movie(provider, movie_id)
         if not isinstance(info, dict) or normalize_code(str(info.get("number") or "")) != wanted:
             return None
-        primary = _movie_image_url(base_url, "primary", provider, movie_id)
-        thumb = _movie_image_url(base_url, "thumb", provider, movie_id)
-        backdrop = _movie_image_url(base_url, "backdrop", provider, movie_id)
+        primary = client.image_url("primary", provider, movie_id)
+        thumb = client.image_url("thumb", provider, movie_id)
+        backdrop = client.image_url("backdrop", provider, movie_id)
         return SourceMetadata(
             site_key=provider,
             title=str(info.get("title") or "") or None,
