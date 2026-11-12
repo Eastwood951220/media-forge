@@ -44,8 +44,8 @@ def process_main_task(runtime, provider_factory, config_service, task_id: str) -
     with factory() as db:
         repository = StorageTaskRepository(db)
         import uuid
-        main_task = repository.get_main(uuid.UUID(task_id))
-        if main_task is None:
+        main_task = db.get(StorageMainTask, uuid.UUID(task_id), with_for_update=True, populate_existing=True)
+        if main_task is None or main_task.status != "queued":
             return False
 
         from backend.app.modules.scraping.linkage.service import reset_idle_waits

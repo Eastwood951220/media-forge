@@ -43,7 +43,12 @@ def _snapshot(root):
 def _runtime_config(job):
     current = current_config()
     snapshot = job.config_snapshot
-    for key in ("base_url", "metatube_url", "jellyfin_base_url"):
+    endpoints = ["base_url"]
+    if snapshot.get("auto_scrape_enabled", True):
+        endpoints.append("metatube_url")
+    if snapshot.get("jellyfin_auto_refresh_enabled"):
+        endpoints.append("jellyfin_base_url")
+    for key in endpoints:
         if snapshot.get(key) and current.get(key) != snapshot.get(key):
             label = {"base_url": "STRM", "metatube_url": "MetaTube", "jellyfin_base_url": "Jellyfin"}[key]
             raise ValueError(f"{label} 服务地址已变更，请恢复原地址或创建新的联动任务")
@@ -113,7 +118,7 @@ def advance_job(db, job):
                 raise ValueError(reason)
             if not Path(str(config.get("scrape_root") or "")).is_dir() or not config.get("scrape_root"):
                 raise ValueError("请先配置有效的刮削目录")
-            if job.movie_ids and not config.get("metatube_url"):
+            if job.movie_ids and config.get("auto_scrape_enabled", True) and not config.get("metatube_url"):
                 raise ValueError("请先配置 MetaTube Server 地址")
             context = {"before": _snapshot(config["scrape_root"]), "previous": {},
                        "changed": [], "quiet": 0, "polls": 0}
@@ -176,6 +181,8 @@ def advance_job(db, job):
             needed = [str(movie.id) for movie in db.scalars(select(Movie).where(
                 Movie.id.in_([uuid.UUID(value) for value in job.movie_ids]),
             )) if movie.scraping_status != "scraped"]
+            if not config.get("auto_scrape_enabled", True):
+                needed = []
             for start in range(0, len(needed), MAX_TASK_ITEMS):
                 ids = [uuid.UUID(value) for value in needed[start:start + MAX_TASK_ITEMS]]
                 task = service.create_task(ids, job.created_by, config=config, commit=False)

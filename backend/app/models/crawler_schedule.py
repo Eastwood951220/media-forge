@@ -22,6 +22,7 @@ class CrawlerSchedule(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     schedule_type: Mapped[str] = mapped_column(String(20), nullable=False)
     time_of_day: Mapped[str] = mapped_column(String(5), nullable=False)
     weekdays: Mapped[list[int]] = mapped_column(CompatibleJSON, nullable=False, default=list)
+    postprocess_config: Mapped[dict] = mapped_column(CompatibleJSON, nullable=False, default=dict)
     auto_storage_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     storage_mode: Mapped[str] = mapped_column(String(30), nullable=False, default="single")
     selected_storage_location: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -76,6 +77,7 @@ class CrawlerScheduleRun(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     finished_at: Mapped[datetime | None] = mapped_column(nullable=True)
     trigger_type: Mapped[str] = mapped_column(String(30), nullable=False)
     result: Mapped[dict] = mapped_column(CompatibleJSON, nullable=False, default=dict)
+    workflow_snapshot: Mapped[dict] = mapped_column(CompatibleJSON, nullable=False, default=dict)
     storage_status: Mapped[str] = mapped_column(String(30), nullable=False, default="disabled")
     storage_task_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("storage_main_tasks.id", ondelete="SET NULL"),

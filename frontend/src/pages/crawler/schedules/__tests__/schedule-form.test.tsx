@@ -64,3 +64,25 @@ describe('ScheduleFormDrawer', () => {
     expect(await screen.findByLabelText('存储位置')).toBeInTheDocument()
   })
 })
+
+it('saves multiple tasks and the maximum actor count with the selected workflow', async () => {
+  const user = userEvent.setup()
+  const submit = vi.fn()
+  render(<ScheduleFormDrawer open submitting={false} onCancel={vi.fn()} onSubmit={submit}
+    taskOptions={[{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }]}
+    editing={{
+      id: 'schedule', name: 'Nightly', enabled: true, schedule_type: 'daily', time_of_day: '03:00',
+      weekdays: [], auto_storage_enabled: true, storage_mode: 'single', selected_storage_location: null,
+      task_count: 2, tasks: [{ id: 'one', name: 'One', is_skip: false }, { id: 'two', name: 'Two', is_skip: false }],
+      last_triggered_at: null, next_run_at: null, latest_run_status: null, created_at: '', updated_at: null,
+      postprocess_config: { only_unstored: true, min_rating: 4, max_actors: 2, require_chinese_sub: true,
+        magnet_type: 'cracked', flow: 'scrape' },
+    }} />)
+  const max = await screen.findByLabelText(/最多演员数/)
+  await user.clear(max)
+  await user.type(max, '1')
+  await user.click(screen.getByRole('button', { name: '保存' }))
+  await waitFor(() => expect(submit).toHaveBeenCalled())
+  expect(submit.mock.calls[0][0]).toMatchObject({ task_ids: ['one', 'two'],
+    postprocess_config: { min_rating: 4, max_actors: 1, require_chinese_sub: true, flow: 'scrape' } })
+})

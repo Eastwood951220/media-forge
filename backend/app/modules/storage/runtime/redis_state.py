@@ -44,3 +44,13 @@ class StorageRuntimeState:
 
     def cleanup_runtime(self) -> None:
         self.redis.delete(self.QUEUE_KEY, self.CURRENT_KEY)
+
+
+    def ensure_main_task_queued(self, task_id: str) -> None:
+        self.redis.eval("""
+            if redis.call('GET', KEYS[2]) == ARGV[1] then return 0 end
+            for _, value in ipairs(redis.call('LRANGE', KEYS[1], 0, -1)) do
+                if value == ARGV[1] then return 0 end
+            end
+            return redis.call('RPUSH', KEYS[1], ARGV[1])
+        """, 2, self.QUEUE_KEY, self.CURRENT_KEY, task_id)

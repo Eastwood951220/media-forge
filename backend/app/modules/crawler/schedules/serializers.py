@@ -12,6 +12,7 @@ def serialize_schedule(schedule: CrawlerSchedule) -> CrawlerScheduleRead:
         time_of_day=schedule.time_of_day,
         weekdays=schedule.weekdays or [],
         auto_storage_enabled=schedule.auto_storage_enabled,
+        postprocess_config=schedule.postprocess_config or {},
         storage_mode=schedule.storage_mode,
         selected_storage_location=schedule.selected_storage_location,
         task_count=len(schedule.tasks),

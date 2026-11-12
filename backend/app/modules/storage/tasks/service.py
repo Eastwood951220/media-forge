@@ -67,6 +67,8 @@ class StorageTaskService:
         user_id: uuid.UUID,
         storage_mode: str,
         selected_storage_location: str | None,
+        config_overrides: dict | None = None,
+        commit: bool = True,
     ) -> StorageMainTask:
         return self._create_main_task(
             movie_ids=movie_ids,
@@ -75,6 +77,7 @@ class StorageTaskService:
             alias=None,
             storage_mode=storage_mode,
             selected_storage_location=selected_storage_location,
+            config_overrides=config_overrides, commit=commit,
         )
 
     def stop_main_task(self, task_id: uuid.UUID) -> StorageMainTask:
@@ -213,6 +216,8 @@ class StorageTaskService:
         alias: str | None,
         storage_mode: str,
         selected_storage_location: str | None,
+        config_overrides: dict | None = None,
+        commit: bool = True,
     ) -> StorageMainTask:
         selected_storage_location = (selected_storage_location or "").strip() or None
         if storage_mode != "single":
@@ -229,7 +234,11 @@ class StorageTaskService:
             alias=alias,
             storage_mode=storage_mode,
             selected_storage_location=selected_storage_location,
+            config_overrides=config_overrides,
         )
+        if not commit:
+            self.db.flush()
+            return main_task
         self.db.commit()
         self.db.refresh(main_task)
 

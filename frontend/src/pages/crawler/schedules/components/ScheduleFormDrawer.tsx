@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
-import { Button, Checkbox, Drawer, Form, Input, Segmented, Select, Switch, TimePicker } from 'antd'
+import { Button, Checkbox, Drawer, Form, Input, InputNumber, Alert, Segmented, Select, Switch, TimePicker } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import type {
   CrawlerSchedule,
   CrawlerSchedulePayload,
   ScheduleType,
   StorageMode,
+  SchedulePostprocessConfig,
 } from '@/api/crawler/crawlerSchedule/types'
 import styles from '../SchedulePages.module.less'
 
@@ -17,6 +18,7 @@ export interface CrawlerScheduleFormValues {
   time_of_day: Dayjs
   weekdays: number[]
   auto_storage_enabled: boolean
+  postprocess_config: SchedulePostprocessConfig
   storage_mode: StorageMode
   selected_storage_location?: string
 }
@@ -29,6 +31,11 @@ interface ScheduleFormDrawerProps {
   submitting: boolean
   onCancel: () => void
   onSubmit: (payload: CrawlerSchedulePayload) => void | Promise<void>
+}
+
+const DEFAULT_POSTPROCESS: SchedulePostprocessConfig = {
+  only_unstored: true, min_rating: null, max_actors: null, require_chinese_sub: false,
+  magnet_type: null, flow: 'scrape',
 }
 
 const WEEKDAY_OPTIONS = [
@@ -67,6 +74,7 @@ export default function ScheduleFormDrawer({
         time_of_day: dayjs(editing.time_of_day, 'HH:mm'),
         weekdays: editing.weekdays,
         auto_storage_enabled: editing.auto_storage_enabled,
+        postprocess_config: { ...DEFAULT_POSTPROCESS, ...editing.postprocess_config },
         storage_mode: editing.storage_mode,
         selected_storage_location: editing.selected_storage_location ?? undefined,
       })
@@ -89,6 +97,7 @@ export default function ScheduleFormDrawer({
       time_of_day: values.time_of_day.format('HH:mm'),
       weekdays: values.schedule_type === 'weekly' ? values.weekdays : [],
       auto_storage_enabled: values.auto_storage_enabled ?? false,
+      postprocess_config: values.postprocess_config ?? DEFAULT_POSTPROCESS,
       storage_mode: values.storage_mode ?? 'single',
       selected_storage_location: values.selected_storage_location?.trim() || null,
     }
@@ -129,6 +138,7 @@ export default function ScheduleFormDrawer({
           schedule_type: 'daily' as ScheduleType,
           weekdays: [],
           auto_storage_enabled: false,
+          postprocess_config: DEFAULT_POSTPROCESS,
           storage_mode: 'single' as StorageMode,
         }}
       >
@@ -139,9 +149,11 @@ export default function ScheduleFormDrawer({
         <Form.Item name="task_ids" label="任务" rules={[{ required: true, message: '请选择任务' }]}>
           <Select
             mode="multiple"
+            optionFilterProp="label"
+            maxTagCount="responsive"
             loading={taskOptionsLoading}
             options={taskOptions.map((task) => ({ value: task.id, label: task.name }))}
-            placeholder="选择要定时执行的任务"
+            placeholder="可选择多个任务，按名称搜索"
           />
         </Form.Item>
 
@@ -191,6 +203,32 @@ export default function ScheduleFormDrawer({
 
         {autoStorageEnabled ? (
           <>
+            <Alert type="info" showIcon title="只处理本次成功采集的影片，多任务结果会合并去重；以下条件需同时满足。" />
+            <Form.Item name={['postprocess_config', 'only_unstored']} label="仅处理未存储影片" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            <Form.Item name={['postprocess_config', 'min_rating']} label="最低评分" tooltip="满分 5 分，留空不限；设置后未评分影片不参与">
+              <InputNumber min={0} max={5} step={0.1} placeholder="不限" />
+            </Form.Item>
+            <Form.Item name={['postprocess_config', 'max_actors']} label="最多演员数" tooltip="留空不限制，按影片记录中的演员数量判断">
+              <InputNumber min={0} precision={0} placeholder="不限" />
+            </Form.Item>
+            <Form.Item name={['postprocess_config', 'require_chinese_sub']} label="需要中文字幕磁链" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            <Form.Item name={['postprocess_config', 'magnet_type']} label="磁链类型">
+              <Select allowClear placeholder="不限" options={[
+                { value: 'chinese_sub', label: '中文字幕' }, { value: 'cracked', label: '破解' },
+                { value: 'both', label: '同时有字幕和破解磁链' },
+              ]} />
+            </Form.Item>
+            <Form.Item name={['postprocess_config', 'flow']} label="后续流程">
+              <Select options={[
+                { value: 'storage', label: '仅存储' },
+                { value: 'strm', label: '存储 → 生成 STRM' },
+                { value: 'scrape', label: '存储 → 生成 STRM → 刮削' },
+              ]} />
+            </Form.Item>
             <Form.Item name="storage_mode" label="存储方式">
               <Segmented
                 block

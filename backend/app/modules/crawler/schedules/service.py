@@ -81,6 +81,7 @@ class CrawlerScheduleService:
             time_of_day=data.time_of_day,
             weekdays=weekdays,
             auto_storage_enabled=data.auto_storage_enabled,
+            postprocess_config=data.postprocess_config.model_dump(),
             storage_mode=data.storage_mode,
             selected_storage_location=(data.selected_storage_location or "").strip() or None,
             next_run_at=calculate_next_run_at(data.schedule_type, data.time_of_day, weekdays),
@@ -121,6 +122,10 @@ class CrawlerScheduleService:
         update_data = data.model_dump(exclude_unset=True)
         if any(key in update_data and update_data[key] is None for key in ("schedule_type", "time_of_day", "weekdays")):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="定时类型、执行时间和星期不能为空")
+        if "postprocess_config" in update_data:
+            if update_data["postprocess_config"] is None:
+                raise HTTPException(status_code=400, detail="后续流程配置不能为空")
+            schedule.postprocess_config = update_data["postprocess_config"]
         new_name: str | None = None
         if "name" in update_data and update_data["name"] is not None:
             new_name = update_data["name"].strip()
@@ -194,6 +199,15 @@ class CrawlerScheduleService:
         query = self.db.query(CrawlerScheduleRun).filter(CrawlerScheduleRun.schedule_id == schedule.id)
         total = query.count()
         rows = query.order_by(CrawlerScheduleRun.triggered_at.desc()).offset((page - 1) * size).limit(size).all()
+        from backend.app.models.media_linkage import MediaLinkageJob
+        storage_ids = [row.storage_task_id for row in rows if row.storage_task_id]
+        linkage = self.db.query(MediaLinkageJob).filter(
+            MediaLinkageJob.created_by == owner_id, MediaLinkageJob.source_storage_task_id.in_(storage_ids),
+        ).all() if storage_ids else []
+        by_storage = {}
+        for job in linkage:
+            by_storage.setdefault(job.source_storage_task_id, []).append(
+                {"id": str(job.id), "status": job.status, "step": job.step})
         return {
             "rows": [
                 {
@@ -204,9 +218,11 @@ class CrawlerScheduleService:
                     "triggered_at": row.triggered_at,
                     "finished_at": row.finished_at,
                     "result": row.result or {},
+                    "workflow_snapshot": row.workflow_snapshot or {},
                     "storage_status": row.storage_status,
                     "storage_task_id": str(row.storage_task_id) if row.storage_task_id else None,
                     "storage_error": row.storage_error,
+                    "linkage_jobs": by_storage.get(row.storage_task_id, []),
                     "crawl_run_ids": [str(link.crawl_run_id) for link in row.crawl_run_links],
                 }
                 for row in rows

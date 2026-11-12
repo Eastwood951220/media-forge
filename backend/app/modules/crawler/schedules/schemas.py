@@ -10,6 +10,15 @@ StorageMode = Literal["single", "multiple"]
 TriggerType = Literal["scheduled", "manual"]
 
 
+class PostprocessConfig(BaseModel):
+    only_unstored: bool = True
+    min_rating: float | None = Field(default=None, ge=0, le=5)
+    max_actors: int | None = Field(default=None, ge=0)
+    require_chinese_sub: bool = False
+    magnet_type: Literal["chinese_sub", "cracked", "both"] | None = None
+    flow: Literal["storage", "strm", "scrape"] = "scrape"
+
+
 class CrawlerScheduleBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     enabled: bool = True
@@ -17,6 +26,7 @@ class CrawlerScheduleBase(BaseModel):
     time_of_day: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     weekdays: list[int] = Field(default_factory=list)
     auto_storage_enabled: bool = False
+    postprocess_config: PostprocessConfig = Field(default_factory=PostprocessConfig)
     storage_mode: StorageMode = "single"
     selected_storage_location: str | None = Field(default=None, max_length=500)
 
@@ -40,6 +50,7 @@ class CrawlerScheduleUpdate(BaseModel):
     time_of_day: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     weekdays: list[int] | None = None
     auto_storage_enabled: bool | None = None
+    postprocess_config: PostprocessConfig | None = None
     storage_mode: StorageMode | None = None
     selected_storage_location: str | None = Field(default=None, max_length=500)
 

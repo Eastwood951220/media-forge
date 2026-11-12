@@ -33,6 +33,10 @@ def create_job(db: Session, owner_id: uuid.UUID, config: dict, *, movie_ids: lis
 
 def register_storage_completion(db, main, config):
     from backend.app.modules.scraping.config import validate_run_config
+    workflow = dict(main.config_snapshot or {}).get("media_workflow", {})
+    if workflow.get("flow") == "storage":
+        return None
+    config = {**config, "auto_scrape_enabled": workflow.get("flow") != "strm"}
     if validate_run_config(config):
         return None
     successful = sorted(
@@ -101,7 +105,8 @@ def retry_job(db, job_id, owner_id):
     if job.step in {"generate", "generate_sent"}:
         from backend.app.modules.scraping.config import ScrapingConfigService
         config = ScrapingConfigService().get_raw_config()
-        job.config_snapshot = {key: value for key, value in config.items() if key not in SECRET_FIELDS}
+        workflow = {key: job.config_snapshot[key] for key in ("auto_scrape_enabled",) if key in job.config_snapshot}
+        job.config_snapshot = {**{key: value for key, value in config.items() if key not in SECRET_FIELDS}, **workflow}
     if job.step == "generate_sent":
         job.step = "generate"  # Explicit user retry authorizes a possible re-send.
     if job.step == "scrape":

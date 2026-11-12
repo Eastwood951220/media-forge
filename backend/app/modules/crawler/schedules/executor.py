@@ -68,6 +68,13 @@ def execute_schedule(
             trigger_type=trigger_type,
             triggered_at=now,
             result={"accepted": [], "skipped": [], "failed": []},
+            workflow_snapshot={
+                "dispatch_complete": False,
+                "enabled": schedule.auto_storage_enabled,
+                "rules": dict(schedule.postprocess_config or {}),
+                "storage_mode": schedule.storage_mode,
+                "selected_storage_location": schedule.selected_storage_location,
+            },
             storage_status="pending" if schedule.auto_storage_enabled else "disabled",
         )
         db.add(history)
@@ -93,13 +100,18 @@ def execute_schedule(
             except Exception as exc:
                 failed.append({"task_id": str(task.id), "reason": str(exc)})
         history.result = {"accepted": accepted, "skipped": skipped, "failed": failed}
+        history.workflow_snapshot = {**history.workflow_snapshot, "dispatch_complete": True}
         if not accepted:
             history.status = "failed" if failed else "skipped"
             history.finished_at = datetime.now()
+            history.storage_status = "skipped" if schedule.auto_storage_enabled else "disabled"
         schedule.last_triggered_at = now
         schedule.next_run_at = calculate_next_run_at(schedule.schedule_type, schedule.time_of_day, schedule.weekdays)
         db.commit()
         db.refresh(history)
+        if accepted:
+            from backend.app.modules.crawler.schedules.storage import _finalize_schedule_run
+            _finalize_schedule_run(db, history)
         return history
     finally:
         if close_db:

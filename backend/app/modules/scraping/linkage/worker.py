@@ -51,6 +51,8 @@ class LinkageWorker:
                         with Session(bind=connection) as db:
                             recover_jobs(db)
                             while not self._stop.is_set():
+                                from backend.app.modules.crawler.schedules.storage import dispatch_pending_schedule_storage
+                                dispatch_pending_schedule_storage(db)
                                 job = db.scalar(select(MediaLinkageJob).where(
                                     MediaLinkageJob.status == "queued",
                                     MediaLinkageJob.next_run_at <= now(),

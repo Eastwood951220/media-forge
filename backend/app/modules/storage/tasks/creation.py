@@ -35,6 +35,7 @@ class StorageTaskCreator:
         alias: str | None,
         storage_mode: str,
         selected_storage_location: str | None,
+        config_overrides: dict | None = None,
     ) -> StorageMainTask:
         if storage_mode not in {"single", "multiple"}:
             raise ValueError("storage_mode must be single or multiple")
@@ -51,7 +52,7 @@ class StorageTaskCreator:
             total_count=0,
             created_by=user_id,
             queued_at=now,
-            config_snapshot=self.config_service.get_raw_config(),
+            config_snapshot={**self.config_service.get_raw_config(), **(config_overrides or {})},
         )
         self.db.add(main_task)
         self.db.flush()

@@ -1,6 +1,15 @@
 export type ScheduleType = 'daily' | 'weekly'
 export type StorageMode = 'single' | 'multiple'
 
+export interface SchedulePostprocessConfig {
+  only_unstored: boolean
+  min_rating: number | null
+  max_actors: number | null
+  require_chinese_sub: boolean
+  magnet_type: 'chinese_sub' | 'cracked' | 'both' | null
+  flow: 'storage' | 'strm' | 'scrape'
+}
+
 export interface CrawlerSchedule {
   id: string
   name: string
@@ -9,6 +18,7 @@ export interface CrawlerSchedule {
   time_of_day: string
   weekdays: number[]
   auto_storage_enabled: boolean
+  postprocess_config?: SchedulePostprocessConfig
   storage_mode: StorageMode
   selected_storage_location: string | null
   task_count: number
@@ -28,6 +38,7 @@ export interface CrawlerSchedulePayload {
   time_of_day: string
   weekdays: number[]
   auto_storage_enabled: boolean
+  postprocess_config?: SchedulePostprocessConfig
   storage_mode: StorageMode
   selected_storage_location: string | null
 }
@@ -50,6 +61,7 @@ export interface CrawlerScheduleRunResult {
   accepted?: CrawlerScheduleRunTaskResult[]
   skipped?: CrawlerScheduleRunTaskResult[]
   failed?: CrawlerScheduleRunTaskResult[]
+  postprocessing?: { candidate_count: number; matched_count: number; excluded_count: number }
 }
 
 export interface CrawlerScheduleRun {
@@ -63,6 +75,7 @@ export interface CrawlerScheduleRun {
   storage_status: string
   storage_task_id: string | null
   storage_error: string | null
+  linkage_jobs?: Array<{ id: string; status: string; step: string }>
   crawl_run_ids: string[]
 }
 

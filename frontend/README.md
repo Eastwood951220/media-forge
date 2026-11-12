@@ -254,3 +254,8 @@ Jellyfin API Key support this. Agent tokens stored only as hashes cannot be reco
 ### 联动执行记录
 
 刮削配置页的 `components/LinkageJobsCard.tsx` 展示持久化联动进度，使用 `api/scraping/linkage` 与 TanStack Query 每 5 秒刷新。手动 STRM 触发返回受理结果与 `job_id`，页面刷新对应联动查询。关联刮削任务的 `linkage_job_id` 用于引导用户回到联动记录统一重试，避免创建脱离联动的重复任务。
+
+
+### 定时采集后续流程
+
+定时任务抽屉保留多任务选择，`postprocess_config` 保存本批筛选规则与后续预设，包含 `max_actors`（留空为不限制）。后续流程按存储→STRM→刮削的依赖顺序选择。历史抽屉展示本批筛选统计，并提供持久化联动入口；不使用影片列表的分页结果作为批次输入。

@@ -22,6 +22,8 @@ def cleanup_interrupted_storage_tasks(db: Session, runtime) -> int:
     rows = db.query(StorageMainTask).filter(StorageMainTask.status.in_(["queued", "running", "stopping"])).all()
     now = datetime.now(timezone.utc)
     for main in rows:
+        if main.source == "crawler_schedule" and main.status == "queued":
+            continue
         main.status = "stopped"
         main.finished_at = main.finished_at or now
         main.error_message = "服务重启，存储任务已停止，需手动重启"
@@ -31,7 +33,7 @@ def cleanup_interrupted_storage_tasks(db: Session, runtime) -> int:
                 subtask.step = "prepare"
                 subtask.error_message = None
     db.commit()
-    return len(rows)
+    return sum(main.status == "stopped" for main in rows)
 
 
 def ensure_storage_worker_started(runtime, provider_factory, config_service) -> None:
