@@ -49,6 +49,10 @@ export function stopCrawlerRun(runId: string): Promise<void> {
   return request.post<void>(`${BASE_URL}/${runId}/stop`)
 }
 
+export function clearCrawlerRuns(): Promise<{ deleted_count: number; cleanup_warning?: string | null }> {
+  return request.delete<{ deleted_count: number; cleanup_warning?: string | null }>(BASE_URL)
+}
+
 export function deleteCrawlerRun(runId: string): Promise<void> {
   return request.delete<void>(`${BASE_URL}/${runId}`)
 }

@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -8,8 +9,9 @@ from sqlalchemy.orm import Session, noload
 from backend.app.core.dependencies import CurrentUser, get_db
 from backend.app.models.crawl_run import CrawlRun, CrawlRunDetailTask
 from backend.app.models.crawl_task import CrawlTask
-from backend.app.modules.crawler.runs.logs import load_run_logs
-from backend.app.models.crawler_agent import CrawlerAgentWorkItem
+from backend.app.modules.crawler.runs.logs import delete_run_logs, load_run_logs
+from backend.app.models.crawler_agent import CrawlerAgentEvent, CrawlerAgentWorkItem
+from backend.app.models.crawler_schedule import CrawlerScheduleRunCrawlRun
 from backend.app.modules.crawler.agent.diagnostics import list_agent_events, serialize_agent_event
 from backend.app.modules.crawler.runs.schemas import (
     AgentWorkItemPage,
@@ -28,6 +30,8 @@ from backend.app.modules.crawler.runs.schemas import (
 from backend.app.modules.crawler.runtime.service import CrawlerRunService, get_runtime_state
 from backend.app.modules.crawler.tasks.runtime_status import publish_task_status_for_task_id
 from shared.schemas.common import paginated, success
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/crawler/runs", tags=["crawler-runs"])
 
@@ -312,6 +316,51 @@ def retry_run_tasks(
         db.rollback()
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"任务运行时不可用: {exc}") from exc
     return success(data=accepted_run_action(run_id))
+
+
+@router.delete("")
+def clear_runs(_current_user: CurrentUser, db: Session = Depends(get_db)) -> dict:
+    # Lock the snapshot so queued/running records cannot be deleted mid-execution.
+    runs = db.query(CrawlRun.id, CrawlRun.status, CrawlRun.task_id).with_for_update().all()
+    if any(run.status in {"queued", "running"} for run in runs):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="存在排队中或运行中的任务，请先停止后再清空运行记录",
+        )
+    run_ids = [run.id for run in runs]
+    task_ids = {run.task_id for run in runs if run.task_id is not None}
+    # Explicit child deletion also works in SQLite environments without FK cascades.
+    for offset in range(0, len(run_ids), 500):
+        batch = run_ids[offset:offset + 500]
+        work_ids = db.query(CrawlerAgentWorkItem.id).filter(CrawlerAgentWorkItem.run_id.in_(batch))
+        db.query(CrawlerAgentEvent).filter(or_(
+            CrawlerAgentEvent.run_id.in_(batch), CrawlerAgentEvent.work_item_id.in_(work_ids),
+        )).delete(synchronize_session=False)
+        db.query(CrawlerAgentWorkItem).filter(CrawlerAgentWorkItem.run_id.in_(batch)).delete(synchronize_session=False)
+        db.query(CrawlerScheduleRunCrawlRun).filter(CrawlerScheduleRunCrawlRun.crawl_run_id.in_(batch)).delete(synchronize_session=False)
+        db.query(CrawlRunDetailTask).filter(CrawlRunDetailTask.run_id.in_(batch)).delete(synchronize_session=False)
+        db.query(CrawlRun).filter(CrawlRun.id.in_(batch)).delete(synchronize_session=False)
+    db.commit()
+    cleanup_warning = None
+    if run_ids:
+        try:
+            get_runtime_state().purge_runs([str(run_id) for run_id in run_ids])
+        except Exception:
+            logger.exception("Failed to purge cleared crawler run runtime state")
+            cleanup_warning = "运行记录已清空，但部分运行缓存清理失败，请检查服务日志"
+    for run_id in run_ids:
+        try:
+            delete_run_logs(str(run_id))
+        except OSError:
+            logger.exception("Failed to delete logs for cleared crawler run %s", run_id)
+            cleanup_warning = "运行记录已清空，但部分日志清理失败，请检查服务日志"
+    for task_id in task_ids:
+        try:
+            publish_task_status_for_task_id(db, task_id)
+        except Exception:
+            logger.exception("Failed to publish task status after clearing runs for %s", task_id)
+            cleanup_warning = cleanup_warning or "运行记录已清空，但任务状态同步失败，请刷新页面"
+    return success(data={"deleted_count": len(run_ids), "cleanup_warning": cleanup_warning})
 
 
 @router.delete("/{run_id}")

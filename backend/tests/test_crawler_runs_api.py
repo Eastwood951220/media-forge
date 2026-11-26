@@ -1232,3 +1232,85 @@ def test_delete_latest_stopped_run_recomputes_task_runtime_status(client: TestCl
         assert str(snapshot.latest_run_id) != stopped_run_id
     finally:
         session.close()
+
+
+def test_clear_runs_removes_all_history_but_preserves_tasks(client, admin_user, monkeypatch, tmp_path):
+    headers = auth_headers(client, admin_user)
+    monkeypatch.setattr("backend.app.modules.crawler.runs.logs.RUN_LOG_DIR", str(tmp_path))
+    session = TestingSessionLocal()
+    from types import SimpleNamespace
+    from backend.app.models.crawler_agent import CrawlerAgentEvent, CrawlerAgentWorkItem
+    from shared.database.models.content import Movie
+
+    purged = []
+    monkeypatch.setattr("backend.app.modules.crawler.runs.router.get_runtime_state", lambda: SimpleNamespace(purge_runs=purged.extend))
+    movie = Movie(code="KEEP-001")
+    session.add(movie)
+    task = CrawlTask(name="保留任务", owner_id=admin_user.id)
+    session.add(task)
+    session.flush()
+    runs = [CrawlRun(task_id=task.id, task_name=task.name, status=status, crawl_mode="incremental")
+            for status in ("completed", "failed", "stopped")]
+    session.add_all(runs)
+    session.flush()
+    for run in runs:
+        session.add(CrawlRunDetailTask(run_id=run.id, task_name=task.name, source_url="https://a", source_name="A", status="saved", created_at=datetime.now()))
+        append_run_log(str(run.id), build_run_log("INFO", "history"))
+    session.commit()
+    task_id = task.id
+    movie_id = movie.id
+    run_ids = {str(run.id) for run in runs}
+    work = CrawlerAgentWorkItem(owner_id=admin_user.id, run_id=runs[0].id, page_kind="detail", url="https://a", status="completed")
+    session.add(work)
+    session.flush()
+    session.add(CrawlerAgentEvent(owner_id=admin_user.id, work_item_id=work.id, source="agent", event_type="done", message="done", retention_class="test"))
+    session.commit()
+    monkeypatch.setattr("backend.app.modules.crawler.runs.router.publish_task_status_for_task_id", lambda *args: None)
+    response = client.delete("/api/crawler/runs", headers=headers)
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["data"]["deleted_count"] == 3
+    session.expire_all()
+    assert session.query(CrawlRun).count() == 0
+    assert session.query(CrawlRunDetailTask).count() == 0
+    assert session.get(CrawlTask, task_id) is not None
+    assert session.get(Movie, movie_id) is not None
+    assert session.query(CrawlerAgentWorkItem).count() == 0
+    assert session.query(CrawlerAgentEvent).count() == 0
+    assert set(purged) == run_ids
+    assert list(tmp_path.glob("*.jsonl")) == []
+    assert client.delete("/api/crawler/runs", headers=headers).json()["data"]["deleted_count"] == 0
+
+
+def test_clear_runs_rejects_active_runs_without_partial_deletion(client, admin_user):
+    headers = auth_headers(client, admin_user)
+    session = TestingSessionLocal()
+    session.add_all([CrawlRun(task_name=s, status=s, crawl_mode="incremental")
+                     for s in ("completed", "queued", "running")])
+    session.commit()
+    response = client.delete("/api/crawler/runs", headers=headers)
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert session.query(CrawlRun).count() == 3
+
+
+def test_clear_runs_requires_authentication(client):
+    assert client.delete("/api/crawler/runs").status_code == HTTPStatus.UNAUTHORIZED
+
+
+def test_clear_runs_reports_log_cleanup_failure_after_database_deletion(client, admin_user, monkeypatch):
+    from types import SimpleNamespace
+
+    headers = auth_headers(client, admin_user)
+    session = TestingSessionLocal()
+    session.add(CrawlRun(task_name="history", status="completed", crawl_mode="incremental"))
+    session.commit()
+    monkeypatch.setattr("backend.app.modules.crawler.runs.router.get_runtime_state", lambda: SimpleNamespace(purge_runs=lambda ids: None))
+
+    def fail_cleanup(run_id):
+        raise OSError("read only logs")
+
+    monkeypatch.setattr("backend.app.modules.crawler.runs.router.delete_run_logs", fail_cleanup)
+    response = client.delete("/api/crawler/runs", headers=headers)
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["data"]["deleted_count"] == 1
+    assert response.json()["data"]["cleanup_warning"]
+    assert session.query(CrawlRun).count() == 0

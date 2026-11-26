@@ -1,11 +1,11 @@
-import {useCallback, useEffect, useMemo, useRef, type SetStateAction} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState, type SetStateAction} from 'react'
 import {DeleteOutlined, EyeOutlined, ReloadOutlined, StopOutlined} from '@ant-design/icons'
 import {useNavigate} from '@tanstack/react-router'
-import {Button, Card, message, Progress, Table, Tag} from 'antd'
+import {Button, Card, message, Popconfirm, Progress, Space, Table, Tag} from 'antd'
 import type {ColumnsType} from 'antd/es/table'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {deleteCrawlerRun, getCrawlerRuns, restartCrawlerRun, stopCrawlerRun} from '@/api/crawler/crawlerRun'
-import type {CrawlRun, CrawlRunStatus, RunTaskSummary} from '@/api/crawler/crawlerRun/types'
+import {clearCrawlerRuns, deleteCrawlerRun, getCrawlerRuns, restartCrawlerRun, stopCrawlerRun} from '@/api/crawler/crawlerRun'
+import type {CrawlRun, CrawlRunStatus, RunListResponse, RunTaskSummary} from '@/api/crawler/crawlerRun/types'
 import {queryKeys} from '@/api/queryKeys'
 import {invalidateCrawlerTaskLists} from '@/api/queryInvalidation'
 import {StatusTag} from '@/components/common'
@@ -62,6 +62,7 @@ function getRunProgressStatus(run: CrawlRun, summary: RunTaskSummary): 'exceptio
 }
 
 function RunListPage() {
+  const [clearing, setClearing] = useState(false)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [listState, setListState] = useSessionListState(RUN_LIST_STATE_CACHE_KEY, {
@@ -228,6 +229,43 @@ function RunListPage() {
     await message.success('已删除运行记录')
   }, [current, queryClient, refreshRuns, removeRunRuntime, runs.length, setCurrent])
 
+  const handleClear = useCallback(async () => {
+    setClearing(true)
+    const cachedRunIds = Object.keys(useCrawlerRuntimeStore.getState().runRuntimeById)
+    let cleanupWarning: string | null | undefined
+    try {
+      const result = await clearCrawlerRuns()
+      cleanupWarning = result.cleanup_warning
+      await queryClient.cancelQueries({ queryKey: queryKeys.crawlerRuns.all() })
+    } catch (err: unknown) {
+      void message.error(err instanceof Error ? err.message : '清空失败')
+      setClearing(false)
+      return
+    }
+
+    // Clear every cached page so navigating back cannot restore deleted rows.
+    queryClient.setQueriesData<RunListResponse>({ queryKey: queryKeys.crawlerRuns.all() }, (previous) => (
+      previous ? { ...previous, rows: [], total: 0, has_more: false } : previous
+    ))
+    cachedRunIds.forEach(removeRunRuntime)
+    setCurrent(1)
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.crawlerRuns.all() }, { throwOnError: true }),
+        invalidateCrawlerTaskLists(queryClient),
+      ])
+      if (cleanupWarning) {
+        void message.warning(cleanupWarning)
+      } else {
+        void message.success('已清空运行记录')
+      }
+    } catch {
+      void message.warning('运行记录已清空，但列表刷新失败，请手动刷新')
+    } finally {
+      setClearing(false)
+    }
+  }, [queryClient, removeRunRuntime, setCurrent])
+
   const columns: ColumnsType<CrawlRun> = [
     {
       title: '任务名称',
@@ -268,6 +306,7 @@ function RunListPage() {
           incremental: { text: '增量', color: 'blue' },
           full: { text: '全量', color: 'purple' },
           temporary: { text: '临时', color: 'orange' },
+          magnet_refresh: { text: '更新', color: 'cyan' },
         }
         const { text, color } = modeLabels[mode] || { text: mode, color: 'default' }
         return <Tag color={color}>{text}</Tag>
@@ -281,11 +320,13 @@ function RunListPage() {
         const summary = record.summary ?? emptyRunTaskSummary()
         return (
           <div className={styles.runProgressCell}>
-            <Progress
-              percent={getRunProgressPercent(summary)}
-              size="small"
-              status={getRunProgressStatus(record, summary)}
-            />
+            {summary.total > 0 && (
+              <Progress
+                percent={getRunProgressPercent(summary)}
+                size="small"
+                status={getRunProgressStatus(record, summary)}
+              />
+            )}
             <div className={styles.runProgressMeta}>
               <span>总 {summary.total}</span>
               <span>成功 {summary.completed}</span>
@@ -368,9 +409,23 @@ function RunListPage() {
       className={styles.runListCard}
       title="运行记录"
       extra={(
-        <Button icon={<ReloadOutlined />} onClick={() => void refreshRuns()}>
-          刷新
-        </Button>
+        <Space>
+          <Button icon={<ReloadOutlined />} onClick={() => void refreshRuns()}>
+            刷新
+          </Button>
+          <Popconfirm
+            title="清空运行记录"
+            description="确定清空所有运行记录、子任务和日志？不会删除影片或任务配置；排队中或运行中的任务需先停止。"
+            okText="确定"
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+            onConfirm={handleClear}
+          >
+            <Button danger icon={<DeleteOutlined />} loading={clearing} disabled={total === 0}>
+              清空
+            </Button>
+          </Popconfirm>
+        </Space>
       )}
     >
       <Table

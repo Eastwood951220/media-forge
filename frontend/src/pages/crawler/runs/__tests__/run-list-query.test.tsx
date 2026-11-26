@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { message } from 'antd'
 import type { PropsWithChildren } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteCrawlerRun, getCrawlerRuns } from '@/api/crawler/crawlerRun'
+import { clearCrawlerRuns, deleteCrawlerRun, getCrawlerRuns } from '@/api/crawler/crawlerRun'
 import type { RunListResponse } from '@/api/crawler/crawlerRun/types'
 import { useCrawlerRuntimeStore } from '@/stores/useCrawlerRuntimeStore'
 import RunListPage from '../RunListPage'
@@ -13,6 +13,7 @@ const realtimeMock = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/crawler/crawlerRun', () => ({
+  clearCrawlerRuns: vi.fn(),
   deleteCrawlerRun: vi.fn(),
   getCrawlerRuns: vi.fn(),
   restartCrawlerRun: vi.fn(),
@@ -299,4 +300,67 @@ describe('RunListPage', () => {
 
     await waitFor(() => expect(getCrawlerRuns).toHaveBeenLastCalledWith({ page: 2, size: 20 }))
   })
+})
+
+
+describe('run list improvements', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    sessionStorage.clear()
+    useCrawlerRuntimeStore.getState().reset()
+  })
+
+  it.each([undefined, { total: 0, completed: 0, failed: 0, skipped: 0 }])('labels magnet refresh and hides an empty progress bar (%j)', async (summary) => {
+    vi.mocked(getCrawlerRuns).mockResolvedValue({
+      rows: [{ ...buildRun('completed'), crawl_mode: 'magnet_refresh', summary }], total: 1,
+    } as RunListResponse)
+    const { container } = render(<RunListPage />, { wrapper })
+    expect(await screen.findByText('更新')).toBeInTheDocument()
+    expect(screen.queryByText('magnet_refresh')).not.toBeInTheDocument()
+    expect(container.querySelector('.ant-progress')).not.toBeInTheDocument()
+    expect(screen.getByText('总 0')).toBeInTheDocument()
+  })
+
+  it('clears all pages only after confirmation and removes cached runtime', async () => {
+    vi.mocked(getCrawlerRuns).mockResolvedValue({ rows: [buildRun('completed')], total: 50 } as RunListResponse)
+    vi.mocked(clearCrawlerRuns).mockImplementation(async () => {
+      vi.mocked(getCrawlerRuns).mockResolvedValue({ rows: [], total: 0 } as RunListResponse)
+      return { deleted_count: 50 }
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><RunListPage /></QueryClientProvider>)
+    await screen.findByText('Run Task')
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(getCrawlerRuns).toHaveBeenLastCalledWith({ page: 2, size: 20 }))
+    fireEvent.click(screen.getByRole('button', { name: /清空/ }))
+    expect(clearCrawlerRuns).not.toHaveBeenCalled()
+    await screen.findByText('清空运行记录')
+    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }))
+    await waitFor(() => expect(clearCrawlerRuns).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByText('Run Task')).not.toBeInTheDocument())
+    expect(useCrawlerRuntimeStore.getState().runRuntimeById).toEqual({})
+    await waitFor(() => expect(getCrawlerRuns).toHaveBeenLastCalledWith({ page: 1, size: 20 }))
+    for (const [, data] of client.getQueriesData({ queryKey: ['crawlerRuns'] })) {
+      expect((data as RunListResponse).rows).toEqual([])
+    }
+  })
+})
+
+
+it('keeps run records and runtime when clearing fails', async () => {
+  vi.clearAllMocks()
+  sessionStorage.clear()
+  useCrawlerRuntimeStore.getState().reset()
+  const errorSpy = vi.spyOn(message, 'error').mockReturnValue({} as ReturnType<typeof message.error>)
+  vi.mocked(getCrawlerRuns).mockResolvedValue({ rows: [buildRun('completed')], total: 1 } as RunListResponse)
+  vi.mocked(clearCrawlerRuns).mockRejectedValue(new Error('请先停止'))
+  render(<RunListPage />, { wrapper })
+  await screen.findByText('Run Task')
+  fireEvent.click(screen.getByRole('button', { name: /清空/ }))
+  await screen.findByText('清空运行记录')
+  fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }))
+  await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('请先停止'))
+  expect(screen.getByText('Run Task')).toBeInTheDocument()
+  expect(useCrawlerRuntimeStore.getState().runRuntimeById['run-1']).toBeDefined()
+  errorSpy.mockRestore()
 })
