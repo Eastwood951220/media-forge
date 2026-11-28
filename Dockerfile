@@ -31,7 +31,7 @@ RUN if [ -n "$APT_MIRROR" ]; then \
         done; \
     fi \
     && apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt /app/backend/requirements.txt
