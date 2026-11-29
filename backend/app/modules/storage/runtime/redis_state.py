@@ -1,6 +1,7 @@
 class StorageRuntimeState:
     QUEUE_KEY = "storage:main_queue"
     CURRENT_KEY = "storage:current_main_task"
+    ACTIVE_KEY = "storage:active_main_tasks"
     STOP_PREFIX = "storage:stop:"
 
     def __init__(self, redis_client) -> None:
@@ -14,24 +15,25 @@ class StorageRuntimeState:
         return str(value)
 
     def enqueue_main_task(self, task_id: str) -> None:
-        self.redis.rpush(self.QUEUE_KEY, task_id)
+        self.ensure_main_task_queued(task_id)
 
     def claim_next_main_task(self) -> str | None:
-        value = self.redis.lpop(self.QUEUE_KEY)
-        if value is None:
-            return None
-        task_id = self._decode_value(value)
-        self.redis.set(self.CURRENT_KEY, task_id)
-        return task_id
+        from backend.app.modules.storage.worker.concurrency import MAX_MAIN_TASKS
+        value = self.redis.eval("""
+            if redis.call('SCARD', KEYS[2]) >= tonumber(ARGV[1]) then return nil end
+            while true do
+                local task = redis.call('LPOP', KEYS[1])
+                if not task then return nil end
+                if redis.call('SADD', KEYS[2], task) == 1 then return task end
+            end
+        """, 2, self.QUEUE_KEY, self.ACTIVE_KEY, MAX_MAIN_TASKS)
+        return self._decode_value(value)
+
+    def release_main_task(self, task_id: str) -> None:
+        self.redis.srem(self.ACTIVE_KEY, task_id)
 
     def pending_main_task_count(self) -> int:
         return int(self.redis.llen(self.QUEUE_KEY) or 0)
-
-    def set_current_main_task(self, task_id: str | None) -> None:
-        if task_id is None:
-            self.redis.delete(self.CURRENT_KEY)
-        else:
-            self.redis.set(self.CURRENT_KEY, task_id)
 
     def request_stop(self, task_id: str) -> None:
         self.redis.set(f"{self.STOP_PREFIX}{task_id}", "1")
@@ -43,14 +45,13 @@ class StorageRuntimeState:
         self.redis.delete(f"{self.STOP_PREFIX}{task_id}")
 
     def cleanup_runtime(self) -> None:
-        self.redis.delete(self.QUEUE_KEY, self.CURRENT_KEY)
-
+        self.redis.delete(self.QUEUE_KEY, self.CURRENT_KEY, self.ACTIVE_KEY)
 
     def ensure_main_task_queued(self, task_id: str) -> None:
         self.redis.eval("""
-            if redis.call('GET', KEYS[2]) == ARGV[1] then return 0 end
+            if redis.call('SISMEMBER', KEYS[2], ARGV[1]) == 1 then return 0 end
             for _, value in ipairs(redis.call('LRANGE', KEYS[1], 0, -1)) do
                 if value == ARGV[1] then return 0 end
             end
             return redis.call('RPUSH', KEYS[1], ARGV[1])
-        """, 2, self.QUEUE_KEY, self.CURRENT_KEY, task_id)
+        """, 2, self.QUEUE_KEY, self.ACTIVE_KEY, task_id)

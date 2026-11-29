@@ -19,7 +19,7 @@ class StorageWorkerContext:
 
     def set_step(self, step: str) -> None:
         self.subtask.step = step
-        self.db.flush()
+        self._persist_progress()
         publish_storage_sub_updated(self.owner_id, self.subtask)
         self.log(
             "INFO",
@@ -52,5 +52,12 @@ class StorageWorkerContext:
         return entry
 
     def publish_subtask(self) -> None:
-        self.db.flush()
+        self._persist_progress()
         publish_storage_sub_updated(self.owner_id, self.subtask)
+
+    def _persist_progress(self) -> None:
+        if self.subtask.status in {"completed", "failed", "skipped"}:
+            # The worker commits terminal state together with movie storage sync.
+            self.db.flush()
+        else:
+            self.db.commit()

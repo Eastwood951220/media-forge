@@ -1,19 +1,14 @@
 from __future__ import annotations
 
-import logging
+from concurrent.futures import FIRST_COMPLETED, wait
 from datetime import datetime, timezone
+import logging
+import uuid
 
 from sqlalchemy.orm import Session
 
 from backend.app.models.storage_task import StorageMainTask
-from backend.app.modules.storage.tasks.logs import write_storage_subtask_log
-from backend.app.modules.storage.worker.context import StorageWorkerContext
-from backend.app.modules.storage.worker.movie_sync import sync_movie_storage_after_subtask
-from backend.app.modules.storage.worker.provider_session import (
-    close_storage_provider,
-    mark_provider_creation_failed,
-    open_storage_provider,
-)
+from backend.app.modules.storage.worker.concurrency import MAX_SUBTASKS, subtask_executor
 
 logger = logging.getLogger(__name__)
 
@@ -25,126 +20,92 @@ def publish_main_with_recomputed_counts(db: Session, repository, main_task: Stor
     if linkage_config is not None:
         from backend.app.modules.scraping.linkage.service import register_storage_completion
         register_storage_completion(db, main_task, linkage_config)
-    db.flush()
     db.commit()
     publish_storage_main_updated(main_task)
 
 
-def process_main_task(runtime, provider_factory, config_service, task_id: str) -> bool:
-    from backend.app.modules.storage.runtime.redis_state import StorageRuntimeState
-    from backend.app.modules.storage.tasks.events import publish_storage_main_updated
+def _publish_progress(factory, task_id, linkage_config, *, final=False, runtime=None, error=None):
     from backend.app.modules.storage.tasks.repository import StorageTaskRepository
-    from backend.app.modules.storage.worker.context import StorageWorkerContext
-    from backend.app.modules.storage.worker.steps import execute_subtask_pipeline
+
+    # Each update reads committed child state; no identity map crosses threads.
+    with factory() as db:
+        main = db.get(StorageMainTask, uuid.UUID(task_id), with_for_update=True)
+        if main is None:
+            return
+        if final:
+            if main.status == "stopping" or runtime.should_stop(task_id):
+                main.status = "stopped"
+            elif error or any(sub.status in {"failed", "queued", "running"} for sub in main.subtasks):
+                main.status = "failed"
+            else:
+                main.status = "completed"
+            main.finished_at = datetime.now(timezone.utc)
+            if error:
+                main.error_message = str(error)
+            # A terminal event may trigger an immediate retry. Remove the old
+            # active registration before making that terminal state visible.
+            # The single runner still owns this future until it returns.
+            release = getattr(runtime, "release_main_task", None)
+            if callable(release):
+                release(task_id)
+        publish_main_with_recomputed_counts(db, StorageTaskRepository(db), main, linkage_config)
+
+
+def process_main_task(runtime, provider_factory, config_service, task_id: str) -> bool:
+    from backend.app.modules.scraping.config import ScrapingConfigService
+    from backend.app.modules.scraping.linkage.service import reset_idle_waits
+    from backend.app.modules.storage.worker.subtask_processor import process_storage_subtask
     from shared.database.session import get_session_factory
 
-    from backend.app.modules.scraping.config import ScrapingConfigService
-    linkage_config = ScrapingConfigService().get_raw_config()
     factory = get_session_factory()
+    linkage_config = ScrapingConfigService().get_raw_config()
     with factory() as db:
-        repository = StorageTaskRepository(db)
-        import uuid
-        main_task = db.get(StorageMainTask, uuid.UUID(task_id), with_for_update=True, populate_existing=True)
-        if main_task is None or main_task.status != "queued":
+        main = db.get(StorageMainTask, uuid.UUID(task_id), with_for_update=True)
+        if main is None or main.status not in {"queued", "stopping"}:
             return False
-
-        from backend.app.modules.scraping.linkage.service import reset_idle_waits
-        reset_idle_waits(db)
-        main_task.status = "running"
-        main_task.started_at = main_task.started_at or datetime.now(timezone.utc)
+        stopped = main.status == "stopping" or runtime.should_stop(task_id)
+        if not stopped:
+            reset_idle_waits(db)
+            main.status = "running"
+            main.started_at = main.started_at or datetime.now(timezone.utc)
+        subtask_ids = [str(sub.id) for sub in main.subtasks if sub.status == "queued"]
         db.commit()
-        logger.info("Storage main task %s claimed by worker", task_id)
-
-        # Load config from snapshot
-        config = dict(main_task.config_snapshot or {})
-        config.setdefault("video_extensions", [".mp4", ".mkv", ".avi", ".wmv", ".flv", ".mov"])
-        config.setdefault("minimum_video_size_mb", 100)
-
-        has_failure = False
-        for subtask in main_task.subtasks:
-            if subtask.status != "queued":
-                continue
-
-            if runtime.should_stop(task_id):
+    logger.info("Storage main task %s claimed by worker", task_id)
+    pending = set()
+    error = None
+    remaining = iter([] if stopped else subtask_ids)
+    exhausted = stopped
+    try:
+        while pending or not exhausted:
+            while not exhausted and len(pending) < MAX_SUBTASKS:
+                if runtime.should_stop(task_id):
+                    exhausted = True
+                    break
+                subtask_id = next(remaining, None)
+                if subtask_id is None:
+                    exhausted = True
+                    break
+                pending.add(subtask_executor.submit(process_storage_subtask, runtime, provider_factory, task_id, subtask_id, linkage_config))
+            if not pending:
                 break
-
-            write_storage_subtask_log(
-                str(subtask.id),
-                "INFO",
-                "存储 worker 开始执行子任务",
-                {
-                    "main_task_id": str(main_task.id),
-                    "movie_id": str(subtask.movie_id),
-                    "step": subtask.step,
-                },
-            )
-
-            # Create provider from config
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                pending.remove(future)
+                try:
+                    future.result()
+                except Exception as exc:
+                    error = exc
+                    logger.exception("Storage subtask worker crashed for main %s", task_id)
+            _publish_progress(factory, task_id, linkage_config)
+    except Exception as exc:
+        error = exc
+        logger.exception("Storage main coordinator failed for %s", task_id)
+    finally:
+        # Global executor is shared: wait only for this main's work before finalizing.
+        for future in pending:
             try:
-                client, provider = open_storage_provider(provider_factory, config)
+                future.result()
             except Exception as exc:
-                mark_provider_creation_failed(subtask, str(main_task.id), exc)
-                has_failure = True
-                publish_main_with_recomputed_counts(db, repository, main_task, linkage_config)
-                continue
-
-            context = StorageWorkerContext(
-                db=db,
-                main_task=main_task,
-                subtask=subtask,
-                config=config,
-                provider=provider,
-                owner_id=str(main_task.created_by),
-            )
-
-            try:
-                execute_subtask_pipeline(context)
-                context.log(
-                    "INFO",
-                    "存储子任务执行结束",
-                    {
-                        "main_task_id": str(main_task.id),
-                        "status": subtask.status,
-                        "step": subtask.step,
-                    },
-                    step=subtask.step,
-                    event="subtask_finished",
-                )
-                context.publish_subtask()
-                sync_movie_storage_after_subtask(db, context)
-            except Exception as exc:
-                subtask.status = "failed"
-                subtask.error_message = str(exc)
-                subtask.finished_at = datetime.now(timezone.utc)
-                has_failure = True
-                context.log(
-                    "ERROR",
-                    f"存储子任务执行失败: {exc}",
-                    {
-                        "main_task_id": str(main_task.id),
-                        "step": subtask.step,
-                    },
-                    step=subtask.step,
-                    event="subtask_failed",
-                )
-                context.publish_subtask()
-                sync_movie_storage_after_subtask(db, context)
-                logger.exception("Storage subtask %s failed", subtask.id)
-
-            publish_main_with_recomputed_counts(db, repository, main_task, linkage_config)
-
-            close_storage_provider(client)
-
-        repository.recompute_counts(main_task)
-
-        if runtime.should_stop(task_id):
-            main_task.status = "stopped"
-        elif has_failure:
-            main_task.status = "failed"
-        else:
-            main_task.status = "completed"
-
-        main_task.finished_at = datetime.now(timezone.utc)
-        publish_main_with_recomputed_counts(db, repository, main_task, linkage_config)
-
+                error = exc
+        _publish_progress(factory, task_id, linkage_config, final=True, runtime=runtime, error=error)
     return True

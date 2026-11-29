@@ -115,6 +115,8 @@ class StorageTaskService:
         task.finished_at = None
         task.error_message = None
         self.repository.recompute_counts(task)
+        self.db.commit()
+        self.db.refresh(task)
         if self.runtime is not None:
             self.runtime.clear_stop(str(task.id))
             self.runtime.enqueue_main_task(str(task.id))
@@ -123,9 +125,6 @@ class StorageTaskService:
                 self.config_service.provider_factory,
                 self.config_service,
             )
-        self.db.commit()
-        self.db.refresh(task)
-
         from backend.app.modules.storage.tasks.events import publish_storage_main_updated
         publish_storage_main_updated(task)
 
@@ -159,6 +158,9 @@ class StorageTaskService:
         main_task.error_message = None
         self.repository.recompute_counts(main_task)
 
+        self.db.commit()
+        self.db.refresh(subtask)
+
         if self.runtime is not None:
             self.runtime.clear_stop(str(main_task.id))
             self.runtime.enqueue_main_task(str(main_task.id))
@@ -167,9 +169,6 @@ class StorageTaskService:
                 self.config_service.provider_factory,
                 self.config_service,
             )
-        self.db.commit()
-        self.db.refresh(subtask)
-
         from backend.app.modules.storage.tasks.events import publish_storage_main_updated, publish_storage_sub_updated
         publish_storage_main_updated(main_task)
         publish_storage_sub_updated(str(main_task.created_by), subtask)

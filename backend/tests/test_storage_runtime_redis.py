@@ -5,6 +5,7 @@ class FakeRedis:
     def __init__(self) -> None:
         self.lists = {}
         self.values = {}
+        self.sets = {}
 
     def rpush(self, key, value):
         self.lists.setdefault(key, []).append(value)
@@ -26,6 +27,27 @@ class FakeRedis:
         for key in keys:
             self.values.pop(key, None)
             self.lists.pop(key, None)
+            self.sets.pop(key, None)
+
+    def srem(self, key, value):
+        self.sets.setdefault(key, set()).discard(value)
+
+    def eval(self, script, numkeys, queue_key, active_key, argument):
+        active = self.sets.setdefault(active_key, set())
+        if "LPOP" in script:
+            if len(active) >= int(argument):
+                return None
+            while self.lists.get(queue_key):
+                value = self.lpop(queue_key)
+                value = value.decode() if isinstance(value, bytes) else value
+                if value not in active:
+                    active.add(value)
+                    return value
+            return None
+        if argument not in active and argument not in self.lists.get(queue_key, []):
+            self.rpush(queue_key, argument)
+            return 1
+        return 0
 
 
 def test_storage_runtime_queue_and_stop() -> None:
@@ -64,3 +86,30 @@ def test_pending_main_task_count() -> None:
 
     runtime.claim_next_main_task()
     assert runtime.pending_main_task_count() == 1
+
+
+def test_storage_runtime_tracks_two_active_mains_and_releases_individually():
+    runtime = StorageRuntimeState(FakeRedis())
+    for task_id in ["a", "b", "c"]:
+        runtime.enqueue_main_task(task_id)
+    assert runtime.claim_next_main_task() == "a"
+    assert runtime.claim_next_main_task() == "b"
+    assert runtime.claim_next_main_task() is None
+    runtime.release_main_task("a")
+    assert runtime.claim_next_main_task() == "c"
+    runtime.ensure_main_task_queued("b")
+    assert runtime.pending_main_task_count() == 0
+    runtime.release_main_task("b")
+    runtime.ensure_main_task_queued("b")
+    runtime.ensure_main_task_queued("b")
+    assert runtime.pending_main_task_count() == 1
+
+
+def test_storage_runtime_cleanup_removes_all_active_mains():
+    runtime = StorageRuntimeState(FakeRedis())
+    for task_id in ["a", "b"]:
+        runtime.enqueue_main_task(task_id)
+        runtime.claim_next_main_task()
+    runtime.cleanup_runtime()
+    runtime.ensure_main_task_queued("a")
+    assert runtime.claim_next_main_task() == "a"
