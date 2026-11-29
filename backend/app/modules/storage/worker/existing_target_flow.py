@@ -1,4 +1,5 @@
 from __future__ import annotations
+from backend.app.modules.storage.worker.concurrency import storage_path_keys, storage_resource_locks
 
 from backend.app.modules.storage.worker.cleanup_ops import cleanup_download_folder
 from backend.app.modules.storage.worker.results import (
@@ -20,6 +21,11 @@ def handle_existing_target_fallback(
     download_folder: str,
     config: dict,
 ) -> bool | None:
+    with storage_resource_locks(storage_path_keys(target_paths)):
+        return _handle_existing_target_fallback(context, magnet, preview_name, target_paths, download_folder, config)
+
+
+def _handle_existing_target_fallback(context, magnet, preview_name, target_paths, download_folder, config):
     subtask = context.subtask
     expected_names = [preview_name]
     existing_result = find_existing_target_files(context.provider, target_paths, expected_names)

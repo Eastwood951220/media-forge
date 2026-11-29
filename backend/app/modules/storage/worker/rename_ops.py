@@ -45,6 +45,11 @@ def rename_selected_videos(context, selected_videos: list[dict], tags: list[str]
             if is_rename_name_exists_error(exc):
                 existing = _find_existing_rename_target(context.provider, new_path)
                 if existing is not None:
+                    expected_size = int(video.get("size") or 0)
+                    actual_size = int(getattr(existing, "size", 0) or 0)
+                    if getattr(existing, "is_directory", False) or actual_size <= 0 or (expected_size > 0 and abs(actual_size - expected_size) > 1024):
+                        renamed.append({**video, "rename_error": f"重命名目标与源文件不一致，保留源文件: {new_path}"})
+                        continue
                     renamed.append({
                         **video,
                         "renamed_path": new_path,

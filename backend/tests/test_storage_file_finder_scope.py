@@ -137,9 +137,7 @@ def test_root_recovery_rejects_other_movie_codes() -> None:
     )
 
     assert provider.search_calls == [("ACZD-165", "/Downloads")]
-    assert [file["path"] for file in result.accepted_files] == [
-        "/Downloads/storage_other/ACZD-165/ACZD-165.mp4"
-    ]
+    assert result.accepted_files == []
     assert result.log_context["rejected_files"] == [
         {
             "name": "CHERD-105.mp4",
@@ -147,7 +145,14 @@ def test_root_recovery_rejects_other_movie_codes() -> None:
             "resolved_path": "/Downloads/storage_old/CHERD-105/CHERD-105.mp4",
             "size": 943718400,
             "reason": "movie_code_mismatch",
-        }
+        },
+        {
+            "name": "ACZD-165.mp4",
+            "raw_path": "/Search/ACZD-165.mp4",
+            "resolved_path": "/Downloads/storage_other/ACZD-165/ACZD-165.mp4",
+            "size": 943718400,
+            "reason": "outside_storage_task_folder",
+        },
     ]
 
 

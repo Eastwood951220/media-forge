@@ -30,8 +30,8 @@ def is_matching_video(movie: Movie, item: dict, config: dict) -> bool:
     min_bytes = int(config.get("minimum_video_size_mb", 100) or 100) * 1024 * 1024
     if int(item.get("size") or 0) < min_bytes:
         return False
-    code = str(movie.code or "").upper()
-    return bool(code and item["name"].upper().startswith(code))
+    from backend.app.modules.storage.worker.file_candidates import movie_code_matches
+    return movie_code_matches(item, str(movie.code or ""))
 
 
 def scan_movie_storage_locations(

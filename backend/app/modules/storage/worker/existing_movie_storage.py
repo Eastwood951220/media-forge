@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import PurePosixPath
+from backend.app.modules.storage.worker.concurrency import storage_path_keys, storage_resource_locks
+from backend.app.modules.storage.worker.move_ops import _target_file_exists
 
 from backend.app.modules.content.movies.storage_locations import build_movie_storage_target_folders
 from backend.app.modules.content.movies.storage_scan import scan_movie_storage_locations
@@ -109,6 +111,11 @@ def _source_candidates_from_scan(context, movie, target_paths: list[str]) -> lis
 
 
 def copy_from_existing_movie_storage(context, movie, target_paths: list[str]) -> list[dict]:
+    with storage_resource_locks(storage_path_keys(target_paths)):
+        return _copy_from_existing_movie_storage(context, movie, target_paths)
+
+
+def _copy_from_existing_movie_storage(context, movie, target_paths: list[str]) -> list[dict]:
     context.log(
         "INFO",
         "检查电影已有存储位置",
@@ -131,11 +138,7 @@ def copy_from_existing_movie_storage(context, movie, target_paths: list[str]) ->
     copied_paths: list[str] = []
     for target_folder in target_paths:
         target_file = _target_file_path(target_folder, source["name"])
-        try:
-            existing = context.provider.find_file(target_file)
-        except Exception:
-            existing = None
-        if existing and int(getattr(existing, "size", 0) or 0) > 0:
+        if _target_file_exists(context.provider, target_file, source["size"], context.config):
             copied_paths.append(target_file)
             continue
         ensure_directory_chain(context.provider, target_folder)

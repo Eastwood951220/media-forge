@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from pathlib import PurePosixPath
+import posixpath
 
 
 def storage_task_root_from_attempt(task_download_folder: str) -> str:
-    normalized = str(PurePosixPath(task_download_folder))
+    normalized = posixpath.normpath(task_download_folder)
     path = PurePosixPath(normalized)
     if path.name.startswith("attempt_"):
         return str(path.parent)
@@ -14,7 +15,7 @@ def storage_task_root_from_attempt(task_download_folder: str) -> str:
 def normalize_storage_operation_path(path: str, config: dict) -> str:
     if not path:
         return ""
-    normalized = str(PurePosixPath(path))
+    normalized = posixpath.normpath(path)
     for root_key in ("download_root_folder", "target_folder"):
         root = str(config.get(root_key) or "")
         if not root or root == "/":

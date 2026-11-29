@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import PurePosixPath
+from backend.app.modules.storage.worker.path_utils import normalize_storage_operation_path
 
 
 def verify_moved_files(context, moved_files: list[dict]) -> bool:
@@ -26,6 +27,13 @@ def verify_moved_files(context, moved_files: list[dict]) -> bool:
                 context.log("ERROR", f"验证失败: {label} 文件不存在 {path}", step="verify_result")
                 continue
             actual_size = int(getattr(info, "size", 0) or 0)
+            returned_path = getattr(info, "full_path", "") or getattr(info, "fullPathName", "")
+            if returned_path and normalize_storage_operation_path(returned_path, getattr(context, "config", {})) != normalize_storage_operation_path(path, getattr(context, "config", {})):
+                all_ok = False
+                context.log("ERROR", f"验证失败: 返回路径不匹配 {path} (actual={returned_path})", step="verify_result")
+            if getattr(info, "is_directory", False):
+                all_ok = False
+                context.log("ERROR", f"验证失败: 目标是目录 {path}", step="verify_result")
             if expected_size > 0 and abs(actual_size - expected_size) > 1024:
                 all_ok = False
                 context.log(

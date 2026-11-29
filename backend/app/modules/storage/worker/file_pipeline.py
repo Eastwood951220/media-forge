@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+from backend.app.modules.storage.worker.concurrency import storage_path_keys, storage_resource_locks
+
 from backend.app.modules.storage.tasks.policies import dedupe_quality_variants
 from backend.app.modules.storage.worker.cleanup_ops import cleanup_download_folder
 from backend.app.modules.storage.worker.file_ops import scan_found_files
@@ -18,6 +21,12 @@ def run_found_files_pipeline(
     download_folder: str,
     config: dict,
 ) -> bool:
+    sources = [str(PurePosixPath(file["path"]).parent) for file in found_files]
+    with storage_resource_locks(storage_path_keys([*sources, *target_paths, download_folder])):
+        return _run_found_files_pipeline(context, magnet, found_files, target_paths, download_folder, config)
+
+
+def _run_found_files_pipeline(context, magnet, found_files, target_paths, download_folder, config) -> bool:
     subtask = context.subtask
     tags = list(magnet.get("tags") or [])
     total_size = sum(int(file.get("size") or 0) for file in found_files)
@@ -105,6 +114,10 @@ def run_found_files_pipeline(
 
     context.set_step("verify_result")
     if not verify_moved_files(context, moved_files):
+        return False
+
+    if any(file.get("rename_error") for file in renamed_files):
+        context.log("WARNING", "部分文件重命名失败，保留未移动的下载文件", step="verify_result")
         return False
 
     context.set_step("cleanup_files")
