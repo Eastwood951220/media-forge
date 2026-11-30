@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -127,6 +128,32 @@ def _save_image(path: Path, data: bytes) -> bool:
         return False
 
 
+def _image_size(data: bytes) -> tuple[int, int] | None:
+    try:
+        with Image.open(BytesIO(data)) as image:
+            return image.size
+    except (OSError, UnidentifiedImageError, ValueError):
+        return None
+
+
+def _normalize_orientation(data: bytes) -> bytes:
+    try:
+        with Image.open(BytesIO(data)) as image:
+            if image.getexif().get(274, 1) not in range(2, 9):
+                return data
+            corrected = ImageOps.exif_transpose(image).convert("RGB")
+            output = BytesIO()
+            corrected.save(output, format="JPEG", quality=95)
+            return output.getvalue()
+    except (OSError, UnidentifiedImageError, ValueError):
+        return data
+
+
+def _has_orientation(data: bytes, *, portrait: bool) -> bool:
+    size = _image_size(data)
+    return bool(size and (size[1] > size[0] if portrait else size[0] > size[1]))
+
+
 def write_artwork(
     folder: Path,
     *,
@@ -134,6 +161,7 @@ def write_artwork(
     source_cover_url: str | None = None,
     backdrop_urls: list[str],
     landscape_urls: list[str],
+    prefer_preview_cover: bool = False,
     referer: str | None = None,
     cover_referer: str | None = None,
     transport: httpx.BaseTransport | None = None,
@@ -143,42 +171,96 @@ def write_artwork(
     cache: dict[str, bytes | None] = {}
 
     def fetch(url: str, preferred_referer: str | None = None) -> bytes | None:
+        if urlsplit(url).scheme not in {"http", "https"}:
+            return None
         if url not in cache:
-            cache[url] = _fetch_artwork(url, referer=preferred_referer or referer, transport=transport)
+            data = _fetch_artwork(url, referer=preferred_referer or referer, transport=transport)
+            cache[url] = _normalize_orientation(data) if data else None
         return cache[url]
 
-    cover_path = folder / "folder.jpg"
-    if cover_url and (data := fetch(cover_url, cover_referer)) and _save_image(cover_path, data):
-        written += 1
+    existing = {
+        name: _normalize_orientation((folder / name).read_bytes())
+        for name in ("folder.jpg", "backdrop.jpg", "landscape.jpg")
+        if (folder / name).is_file()
+    }
 
-    selected: dict[str, bytes] = {}
-    if cover_path.is_file():
-        selected["folder.jpg"] = cover_path.read_bytes()
-    comparison_only: list[bytes] = []
-    if source_cover_url and source_cover_url != cover_url and (backdrop_urls or landscape_urls):
-        if source_cover := fetch(source_cover_url):
-            comparison_only.append(source_cover)
-
-    for filename, candidates in (("backdrop.jpg", backdrop_urls), ("landscape.jpg", landscape_urls)):
+    def save_or_keep(filename: str, data: bytes | None, *, portrait: bool) -> bytes | None:
+        nonlocal written
         target = folder / filename
-        chosen = False
-        for url in dict.fromkeys(candidates):
+        if data is not None and _save_image(target, data):
+            written += 1
+            return data
+        if target.is_file():
+            old = target.read_bytes()
+            if _has_orientation(old, portrait=portrait):
+                return old
+            target.unlink(missing_ok=True)
+            logger.info("Removed artwork with wrong orientation: path=%s", target)
+        return None
+
+    def preview_portrait() -> bytes | None:
+        best: bytes | None = None
+        best_area = 0
+        for url in dict.fromkeys([*backdrop_urls, *landscape_urls]):
             if not url or not (data := fetch(url)):
                 continue
-            if any(_same_picture(data, previous) for previous in [*selected.values(), *comparison_only]):
-                logger.info("Skipping duplicate artwork: slot=%s url=%s", filename, url)
-                continue
-            if _save_image(target, data):
-                selected[filename] = data
-                written += 1
-                chosen = True
-                break
-        if not chosen and target.is_file():
-            old = target.read_bytes()
-            if any(_same_picture(old, previous) for previous in [*selected.values(), *comparison_only]):
-                target.unlink(missing_ok=True)
-                logger.info("Removed duplicate old artwork: path=%s", target)
-            else:
-                selected[filename] = old
+            size = _image_size(data)
+            if size and size[1] > size[0] and size[0] * size[1] > best_area:
+                best, best_area = data, size[0] * size[1]
+                if size[0] >= 400 and size[1] >= 600:
+                    break
+        return best
 
-    return ArtworkResult(written=written, available={name for name in ("folder.jpg", "backdrop.jpg", "landscape.jpg") if (folder / name).is_file()})
+    portrait = preview_portrait() if prefer_preview_cover else None
+    if portrait is None:
+        for url in dict.fromkeys(url for url in (cover_url, source_cover_url) if url):
+            data = fetch(url, cover_referer if url == cover_url else None)
+            if data and _has_orientation(data, portrait=True):
+                portrait = data
+                break
+    if portrait is None and not prefer_preview_cover:
+        portrait = preview_portrait()
+    if portrait is None:
+        portrait = next(
+            (data for data in (existing.get(name) for name in ("folder.jpg", "backdrop.jpg", "landscape.jpg"))
+             if data and _has_orientation(data, portrait=True)),
+            None,
+        )
+    save_or_keep("folder.jpg", portrait, portrait=True)
+
+    scene_urls = list(dict.fromkeys(url for url in [*backdrop_urls, *landscape_urls] if url))
+    cover_samples = [
+        data for url in dict.fromkeys(url for url in (cover_url, source_cover_url) if url)
+        if (data := fetch(url, cover_referer if url == cover_url else None))
+    ]
+    scenes: list[bytes] = []
+    for url in scene_urls:
+        data = fetch(url)
+        if data and _has_orientation(data, portrait=False):
+            if any(_same_picture(data, cover) for cover in cover_samples):
+                continue
+            scenes.append(data)
+            if len(scenes) > 1 and not _same_picture(scenes[0], data):
+                break
+    if not scenes:
+        for url in dict.fromkeys(url for url in (cover_url, source_cover_url) if url):
+            data = fetch(url, cover_referer if url == cover_url else None)
+            if data and _has_orientation(data, portrait=False):
+                scenes.append(data)
+                break
+    if not scenes:
+        scenes = [
+            data for data in (existing.get(name) for name in ("backdrop.jpg", "landscape.jpg", "folder.jpg"))
+            if data and _has_orientation(data, portrait=False)
+        ]
+
+    backdrop = save_or_keep("backdrop.jpg", scenes[0] if scenes else None, portrait=False)
+    distinct_scene = next((data for data in scenes[1:] if backdrop and not _same_picture(data, backdrop)), None)
+    landscape = distinct_scene or (scenes[0] if scenes else None)
+    save_or_keep("landscape.jpg", landscape, portrait=False)
+
+    available = {
+        name for name, is_portrait in (("folder.jpg", True), ("backdrop.jpg", False), ("landscape.jpg", False))
+        if (folder / name).is_file() and _has_orientation((folder / name).read_bytes(), portrait=is_portrait)
+    }
+    return ArtworkResult(written=written, available=available)

@@ -171,13 +171,14 @@ def test_run_item_passes_site_referer_to_artwork(db_session, admin_user, monkeyp
     )
     captured: dict[str, object] = {}
 
-    def fake_write_artwork(folder_arg, *, cover_url, source_cover_url=None, backdrop_urls, landscape_urls, referer=None, cover_referer=None, transport=None):
+    def fake_write_artwork(folder_arg, *, cover_url, source_cover_url=None, backdrop_urls, landscape_urls, referer=None, cover_referer=None, prefer_preview_cover=False, transport=None):
         captured.update(
             folder=str(folder_arg),
             cover_url=cover_url,
             backdrop_urls=backdrop_urls,
             landscape_urls=landscape_urls,
             referer=referer,
+            prefer_preview_cover=prefer_preview_cover,
         )
         return ArtworkResult(written=1, available={"folder.jpg"})
 
@@ -195,6 +196,7 @@ def test_run_item_passes_site_referer_to_artwork(db_session, admin_user, monkeyp
 
     assert captured["referer"] == "https://javdb.com/"
     assert captured["cover_url"] == "https://javdb.com/cover.jpg"
+    assert captured["prefer_preview_cover"] is True
 
 
 def _seed_item_for_movie(db, admin_user, movie) -> ScrapingTaskItem:
@@ -384,7 +386,7 @@ def test_run_item_uses_source_url_referer_for_complete_db_movie(
     )
     captured: dict[str, object] = {}
 
-    def fake_write_artwork(folder_arg, *, cover_url, source_cover_url=None, backdrop_urls, landscape_urls, referer=None, cover_referer=None, transport=None):
+    def fake_write_artwork(folder_arg, *, cover_url, source_cover_url=None, backdrop_urls, landscape_urls, referer=None, cover_referer=None, prefer_preview_cover=False, transport=None):
         captured["referer"] = referer
         return ArtworkResult(written=1, available={"folder.jpg"})
 
