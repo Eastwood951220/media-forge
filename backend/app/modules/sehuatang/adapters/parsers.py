@@ -6,8 +6,10 @@ from .urls import validate_target
 
 
 def parse_login_state(html: str):
-    if any(x in html.lower() for x in ('cf-chl-','turnstile','captcha','账号被锁','访问受限')):return 'blocked'
     soup=BeautifulSoup(html,'html.parser')
+    for node in soup.select('script,style'):node.decompose()
+    text=soup.get_text(' ',strip=True)
+    if soup.select_one('#challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare"], input[name="seccodeverify"]') or any(x in text for x in ('账号被锁','访问受限','人机验证','验证码')):return 'blocked'
     if soup.select_one('a[href*="action=logout"]'):return 'authenticated'
     if soup.select_one('input[name="password"]'):return 'anonymous'
     return 'unknown'

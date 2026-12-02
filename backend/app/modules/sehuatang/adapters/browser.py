@@ -34,6 +34,10 @@ class BrowserSessionProvider:
                     route.continue_()
                 context.route('**/*',guarded)
                 page=context.new_page();page.set_default_timeout(10000)
+                page.goto(base_url+'/index.php',wait_until='domcontentloaded',timeout=15000)
+                if page.locator('.enter-btn').count() and page.locator('.enter-btn').is_visible():
+                    page.locator('.enter-btn').click()
+                    page.wait_for_load_state('domcontentloaded')
                 page.goto(base_url+'/member.php?mod=logging&action=login',wait_until='domcontentloaded',timeout=15000)
                 if parse_login_state(page.content())=='blocked':raise ValueError('需要人工验证')
                 page.locator('input[name="username"]').first.fill(auth.username)

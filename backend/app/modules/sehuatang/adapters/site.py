@@ -26,7 +26,7 @@ class SehuatangSite:
             if host!=domain and not host.endswith('.'+domain):continue
             cookies.set(c['name'],c['value'],domain=c['domain'],path=c.get('path','/'))
         with httpx.Client(transport=self.transport or PinnedTransport(),cookies=cookies,
-                headers={'User-Agent':session.user_agent,'Referer':self.base_url+'/'},timeout=15,follow_redirects=False) as client:
+                headers={'User-Agent':session.user_agent,'Referer':self.base_url+'/'},timeout=15,follow_redirects=False,trust_env=False) as client:
             for _ in range(5):
                 validate_target(url,self.base_url)
                 r=client.request(method,url,**kwargs)
@@ -67,10 +67,26 @@ class SehuatangSite:
         return OperationResult('succeeded','帖子可回复')
 
     def signin(self,session):
-        text=self.request(session,'GET','/plugin.php?id=dd_sign').text
+        text=self.request(session,'GET','/plugin.php?id=dd_sign:index').text
         if parse_signin_state(text)=='signed':return OperationResult('already_done','今日已签到')
-        # Current upstream sign_v2 uses a verification flow not provided in its repository.
-        return OperationResult('needs_attention','当前签到流程需人工验证；未执行签到提交')
+        if os.getenv('SEHUATANG_WRITES_VERIFIED')!='1':
+            return OperationResult('needs_attention','尚未完成站点写入验收，自动签到未启用')
+        if parse_login_state(text)!='authenticated':return OperationResult('needs_attention','需要重新登录或人工验证')
+        soup=BeautifulSoup(text,'html.parser')
+        form=soup.select_one('form#signform, form[name="signform"]')
+        if form is None:return OperationResult('needs_attention','当前签到需动态或人工验证，未提交')
+        from urllib.parse import urlsplit,parse_qs
+        action=urljoin(self.base_url+'/',form.get('action',''))
+        validate_target(action,self.base_url)
+        query=parse_qs(urlsplit(action).query)
+        if not query.get('id',[''])[0].startswith('dd_sign') or form.get('method','').lower()!='post':
+            return OperationResult('not_submitted','未识别可信的签到表单')
+        fields={n['name']:n.get('value','') for n in form.select('input[type="hidden"][name], input[name="formhash"], button[name="signsubmit"]')}
+        if not fields.get('formhash'):return OperationResult('not_submitted','缺少签到凭据')
+        try:
+            self.request(session,'POST',action,data=fields)
+            return self.verify(session,'signin')
+        except Exception:return OperationResult('unknown','签到提交结果不明，请只读核实')
 
     def reply(self,session,topic,message):
         if os.getenv('SEHUATANG_WRITES_VERIFIED')!='1':
@@ -92,7 +108,7 @@ class SehuatangSite:
 
     def verify(self,session,kind,tid=None,message=None,remote_post_id=None):
         if kind=='signin':
-            state=parse_signin_state(self.request(session,'GET','/plugin.php?id=dd_sign').text)
+            state=parse_signin_state(self.request(session,'GET','/plugin.php?id=dd_sign:index').text)
             return OperationResult('already_done' if state=='signed' else 'unknown','已签到' if state=='signed' else '签到状态无法确认')
         if not remote_post_id or not tid or not tid.isdecimal() or not remote_post_id.isdecimal():
             return OperationResult('unknown','缺少本次回帖定位标识，不能可靠确认')

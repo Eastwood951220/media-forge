@@ -31,3 +31,16 @@ def test_first_page_only_redirect_validation_and_unverified_writes(monkeypatch):
     assert len(seen)==2
     with pytest.raises(ValueError):site.test_session(session)
     assert normalize_board(BASE+'/forum.php?mod=forumdisplay&fid=103',BASE)=='103'
+
+
+def test_verified_plain_signin_form_and_post_readback(monkeypatch):
+    monkeypatch.setenv('SEHUATANG_WRITES_VERIFIED','1')
+    submitted=[]
+    def handler(request):
+        if request.method=='POST':submitted.append(request.content);return httpx.Response(200,text='ok')
+        text='<a href="member.php?action=logout">退出</a>'
+        text+=('<a class="ddpc_sign_btn_grey">今日已签到</a>' if submitted else '<form id="signform" method="post" action="plugin.php?id=dd_sign:sign"><input name="formhash" value="test-token"><button name="signsubmit" value="yes">签到</button></form>')
+        return httpx.Response(200,text=text)
+    result=SehuatangSite(BASE,transport=httpx.MockTransport(handler)).signin(SessionData([],'test'))
+    assert result.state in ('succeeded','already_done') and len(submitted)==1
+    assert b'formhash=test-token' in submitted[0]
