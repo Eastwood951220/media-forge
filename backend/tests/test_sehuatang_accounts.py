@@ -39,3 +39,8 @@ def test_switching_mode_requires_credentials_and_clears_session(db_session,test_
     row=svc.update(test_user.id,row.id,AccountUpdate(auth_mode='password',username='user',password='secret'))
     assert not svc.cipher.decrypt(row.encrypted_credentials).get('cookies')
     assert row.encrypted_session is None
+
+
+def test_user_provided_index_entry_is_canonical_default():
+    assert AccountCreate(name='x').base_url == 'https://www.sehuatang.org'
+    assert AccountCreate(name='x',base_url='https://www.sehuatang.org/index.php').base_url == 'https://www.sehuatang.org'

@@ -13,7 +13,7 @@ class SehuatangAccount(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('users.id'), index=True)
     name: Mapped[str] = mapped_column(String(200))
     site_key: Mapped[str] = mapped_column(String(30), default='sehuatang')
-    base_url: Mapped[str] = mapped_column(String(200), default='https://www.sehuatang.net')
+    base_url: Mapped[str] = mapped_column(String(200), default='https://www.sehuatang.org')
     auth_mode: Mapped[str] = mapped_column(String(20), default='cookie')
     username: Mapped[str | None] = mapped_column(String(200), nullable=True)
     question_id: Mapped[int] = mapped_column(Integer, default=0)

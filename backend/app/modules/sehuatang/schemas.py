@@ -22,7 +22,7 @@ def board_id(value: str) -> str:
 class AccountCreate(BaseModel):
     model_config = ConfigDict(extra='forbid')
     name: str = Field(min_length=1,max_length=200)
-    base_url: str = 'https://www.sehuatang.net'
+    base_url: str = 'https://www.sehuatang.org'
     auth_mode: Literal['password','cookie'] = 'cookie'
     username: str | None = Field(None,max_length=200)
     password: str | None = Field(None,max_length=4096)
@@ -49,6 +49,7 @@ class AccountCreate(BaseModel):
     @field_validator('base_url')
     @classmethod
     def valid_base(cls,v):
+        v = v.removesuffix('/index.php')
         if v.rstrip('/') not in {'https://'+host for host in SITE_HOSTS}:raise ValueError('不支持的站点')
         return v.rstrip('/')
 

@@ -1,0 +1,37 @@
+import re
+from urllib.parse import urljoin,parse_qs,urlsplit
+from bs4 import BeautifulSoup
+from ..types import Topic
+from .urls import validate_target
+
+
+def parse_login_state(html: str):
+    if any(x in html.lower() for x in ('cf-chl-','turnstile','captcha','账号被锁','访问受限')):return 'blocked'
+    soup=BeautifulSoup(html,'html.parser')
+    if soup.select_one('a[href*="action=logout"]'):return 'authenticated'
+    if soup.select_one('input[name="password"]'):return 'anonymous'
+    return 'unknown'
+
+
+def parse_signin_state(html: str):
+    if parse_login_state(html)=='blocked':return 'blocked'
+    soup=BeautifulSoup(html,'html.parser')
+    if any('今日已签到' in x.get_text() for x in soup.select('.ddpc_sign_btn_grey')):return 'signed'
+    if soup.select_one('.ddpc_sign_btn_red'):return 'unsigned'
+    return 'unknown'
+
+
+def parse_topics(html: str, fid: str, base_url: str) -> list[Topic]:
+    soup=BeautifulSoup(html,'html.parser'); found={}
+    for row in soup.select('tbody[id^="normalthread_"]'):
+        if row.select_one('img[src*="lock"], .thread_locked'):continue
+        link=row.select_one('a.xst')
+        if not link:continue
+        url=urljoin(base_url+'/',link.get('href',''))
+        try:validate_target(url,base_url)
+        except ValueError:continue
+        tid=parse_qs(urlsplit(url).query).get('tid',[''])[0]
+        if not tid:
+            m=re.search(r'/thread-(\d+)-',url);tid=m[1] if m else ''
+        if tid.isdecimal() and int(tid)>0:found[tid]=Topic(tid,fid,url,link.get_text(strip=True))
+    return list(found.values())
