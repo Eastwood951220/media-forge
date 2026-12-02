@@ -27,7 +27,7 @@
 ## 真实环境限制 / 待验证
 
 - 本机 DNS 将目标解析为 `198.18.0.206`，受校验传输明确拒绝非公网 IP，后端真实网络路径尚未验证；不为了测试禁用安全校验。
-- 本机只有 libpq 客户端：`psql` 无可连接本地服务器；`initdb` 报同目录没有 postgres。临时 PostgreSQL 无法启动，因此 migration upgrade/downgrade/upgrade 与真实并发测试尚未执行。
+- 初次验证时本机只有 libpq 客户端：`psql` 无可连接本地服务器；`initdb` 报同目录没有 postgres。临时 PostgreSQL 无法启动，当时 migration upgrade/downgrade/upgrade 与真实并发测试尚未执行；续作已补齐，见后文。
 - PostgreSQL 并发集成测试使用显式 `SEHUATANG_TEST_DATABASE_URL` 指向额外测试库；不允许使用运行数据库。
 - 真实签到与真实回帖均未验证；写入默认需要 `SEHUATANG_WRITES_VERIFIED=1` 才尝试普通表单路径；动态验证仍停止等待人工，不报告成功。
 - 浏览器动态写入路径没有经过真实协议验证，明确返回 needs_attention；没有擅自引入验证码求解。
@@ -36,7 +36,7 @@
 
 ## 恢复
 
-先停用论坛账号自动任务，或者移除 FORUM_CREDENTIAL_KEY 并重启后端，然后回到原代码版本。保留新增表可保留历史和加密凭据；不要对已有数据执行破坏性 downgrade。备份需要完整 PostgreSQL 数据库和单独保管的密钥，现有业务归档不包含新表。未在真实数据库验证恢复，不将此说明称为恢复演练成功。
+先停用论坛账号自动任务，或者移除 FORUM_CREDENTIAL_KEY 并重启后端，然后回到原代码版本。保留新增表可保留历史和加密凭据；不要对已有数据执行破坏性 downgrade。备份需要完整 PostgreSQL 数据库和单独保管的密钥，现有业务归档不包含新表。续作已在额外 PostgreSQL 测试库中完成假数据备份恢复演练，未触碰运行数据库；不把测试库演练等同生产恢复验收。
 
 
 ## 追加功能与独立审查修复
@@ -61,3 +61,20 @@
 
 最终全量前端重跑：71 files passed、7 failed；321 tests passed、29 failed，4 unhandled errors。失败仍为上述基线复现的7个既有文件。最终聚焦前端含既有 auth-invalid-token：6 files、9 tests passed；局部 ESLint 0 errors/0 warnings，pnpm build通过（原有大chunk提示保留）。
 补充跨午夜只读签到证据回归：先失败，再使 finish 阶段拒绝将次日状态归属前一日，确保 record 与返回状态均保留 unknown。
+
+
+## 续作：真实 PostgreSQL 与菜单顺序（2026-12-02）
+
+- 按用户要求将「色花堂」移到「内容管理」正上方，其他菜单顺序不变。新增实际 DOM 顺序回归：旧位置失败、新位置通过；不是只检查源码字符串。
+- 使用本机已经缓存的 `postgres:18.4` 镜像启动独立、临时的 `media-forge-sehuatang-verification` 容器，仅绑定 `127.0.0.1:55439`，不挂载运行数据，不修改现有 `postgres18`/`redis8` 容器。
+- 新测试通过 `SEHUATANG_TEST_DATABASE_URL` 显式选中额外测试库；各测试使用随机 schema，结束删除自己的 schema。Alembic 测试临时屏蔽 runtime_config 读取，避免误连运行数据库。
+- `test_sehuatang_postgres_migration.py` 与 `test_sehuatang_concurrency.py`：**5 passed**。
+  1. 以前置 users 表模拟功能升级的已有依赖，stamp 前版 `20261112_0002` 后，真实执行 feature upgrade → downgrade → upgrade，五张表与 started_at 均正确，原 users 数据保留。
+  2. 四个独立 OS 进程通过 barrier 同时申请同一账号 lease，四个不同 PID，仅一个获锁。
+  3. 两个数据库连接并发记录同一提交意图，只有一个事务成功，另一个被 CAS 拒绝。
+  4. 原多线程 lease 测试通过。
+  5. 使用 pg_dump/pg_restore 恢复到额外的随机命名数据库，核对假账号加密凭据可解密、unknown 历史和每周休息日期均保留；测试后删除恢复副本。未备份或读取真实账号凭据。
+- 曾尝试安装 Homebrew PostgreSQL 17 用作临时验证依赖，但 initdb 缺少 postgres.bki，未启动该服务；最终改用上述已有 Docker 镜像完成验证。安装日志位于本机临时目录，不修改应用部署配置。
+- 仍未运行正式迁移或部署应用，也未提交真实签到/回帖。后端域名解析仍为 Fake-IP 时会拒绝连接，不关闭校验来换取测试通过。
+
+续作合并验证结果：显式使用独立 PostgreSQL 测试库运行论坛全部测试及受影响后端回归，**76 passed、0 skipped**；前端聚焦 **10 passed**，`pnpm build` 通过。其余全量测试的既有失败仍按前文保留，不能将这些聚焦通过称为整个仓库全绿。验证完成后仅停止并删除临时验证容器，原 `postgres18`、`redis8` 保持运行。
