@@ -472,3 +472,39 @@ Agent 领取超时（`AGENT_CLAIM_TIMEOUT_SECONDS`，默认 10 秒）与执行�
 执行历史显示候选、命中、排除数量，并关联采集、存储及 STRM/刮削联动进度。没有命中时显示跳过。下游存储先与本批记录一起保存，再投递队列；重启或队列暂时不可用时会恢复尚未启动的定时存储任务。
 
 本功能新增数据库迁移 `20261112_0002`。升级现有部署时先在 `backend/` 执行 `python -m alembic upgrade head`，再重启后端。
+
+
+## 色花堂模块
+
+侧栏 **色花堂 → 配置**（`/sehuatang/config`），站点入口为 `https://www.sehuatang.org/index.php`。
+支持账号密码与安全问题（驾驶执照问题 ID 为 7）或浏览器 Cookie JSON，凭据不会回显。
+可分别设置签到、回帖时间范围；多板块合并后仅从各板块第一页随机选帖，每天合计 1–5 条，使用自定义随机语句。
+默认不启用账号任务，回帖默认关闭；重启不会重新抽取整天计划，结果不明不重发。
+
+### 初始化与运行
+
+1. 先备份 PostgreSQL。按现有部署流程安装 `backend/requirements.txt`，在额外测试库验证新增迁移；正式升级命令：
+   ```bash
+   cd backend
+   PYTHONPATH=.. python -m alembic upgrade head
+   ```
+2. 生成专用密钥（仅在自己的终端生成并保管，不要贴到日志或提交仓库）：
+   ```bash
+   python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+   ```
+3. 通过服务器环境变量或私有 Compose `.env` 设置 `FORUM_CREDENTIAL_KEY`，重启后端。
+   Compose 已透传该变量；空值不影响其他模块。密钥丢失/替换后旧凭据无法解密，需要恢复原密钥或重新配置账号。
+4. 在配置页新增账号，保存后点击「检测登录」。密码/答案/Cookie 留空表示保留；更换登录方式需提供对应凭据。
+5. **当前写入默认关闭**，需先对部署目标完成真实站点协议与一次签到/回帖验收，再显式设置 `SEHUATANG_WRITES_VERIFIED=1`。
+   该开关不是兼容性保证：当前只支持可识别的普通签到表单，动态验证/验证码会暂停并提示人工处理，不自动破解。
+   本次只验证了正常浏览器登录，未执行真实签到或回帖。
+
+### 网络、备份与恢复边界
+
+- 仅访问本站允许的 HTTPS 域名；HTTP 和浏览器登录均校验公网 DNS、固定解析地址并限制重定向，不访问任意内网 URL。
+- 如果 VPN/代理使用 `198.18.0.0/15` 等 Fake-IP，后端会拒绝连接；应为该站点配置真实公网 DNS 解析，不能以关闭校验解决。
+  当前传输使用受校验的直连，不读取环境 HTTP(S)_PROXY；需要代理的部署尚未实现代理适配。
+- 浏览器辅助复用现有 Playwright Chromium；本地环境缺失时运行 `python -m playwright install chromium`，Dockerfile 已包含安装步骤。
+- 论坛四张表不在现有 `.mfbackup` 业务归档中；请使用完整 PostgreSQL 备份，并单独安全备份 `FORUM_CREDENTIAL_KEY`。本次不扩大现有业务备份格式。
+- 回退时先暂停账号/移除密钥并重启，再回到原代码版本。新增表可保留，不影响旧代码；不要直接 downgrade 删除已有计划和历史。
+- 验证记录及已知缺项见 `docs/verification/2026-12-02-sehuatang-automation.md`。

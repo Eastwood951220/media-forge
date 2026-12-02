@@ -11,6 +11,10 @@ services:
       # 建议宿主机与容器路径保持一致。
       # - /mnt/cd2/media:/mnt/cd2/media
     environment:
+      # 色花堂专用凭据加密密钥；空值时不启动该模块自动任务
+      - FORUM_CREDENTIAL_KEY=${FORUM_CREDENTIAL_KEY:-}
+      # 仅完成真实站点写入验收后配置为 1；默认禁用写入
+      - SEHUATANG_WRITES_VERIFIED=${SEHUATANG_WRITES_VERIFIED:-0}
       - HTTP_PROXY=http://192.168.0.36:7890
       - HTTPS_PROXY=http://192.168.0.36:7890
       - NO_PROXY=localhost,127.0.0.1,host.docker.internal
