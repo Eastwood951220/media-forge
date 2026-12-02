@@ -1,3 +1,5 @@
+from backend.app.modules.sehuatang.router import router as sehuatang_router
+from backend.app.modules.sehuatang.scheduler import sehuatang_scheduler
 from backend.app.core.business_settings import initialize_business_settings
 import logging
 import sys
@@ -140,6 +142,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             if finalized_schedule_runs:
                 logger.info("Finalized %d interrupted crawler schedule runs.", finalized_schedule_runs)
 
+        sehuatang_scheduler.start()
         crawler_schedule_scheduler.start()
         crawler_schedule_scheduler.load_enabled_schedules()
         backup_scheduler.start()
@@ -153,6 +156,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     # Shutdown
     linkage_worker.shutdown()
     event_bus.close()
+    sehuatang_scheduler.shutdown()
     crawler_schedule_scheduler.shutdown()
     backup_scheduler.shutdown()
     jellyfin_watch_scheduler.shutdown()
@@ -193,6 +197,7 @@ app.include_router(crawler_tasks_router)
 app.include_router(crawler_config_router)
 app.include_router(crawler_runs_router)
 app.include_router(crawler_schedules_router)
+app.include_router(sehuatang_router)
 app.include_router(crawler_agent_router)
 app.include_router(crawler_agent_page_actions_router)
 app.include_router(content_actresses_router)
