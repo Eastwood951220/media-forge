@@ -5,7 +5,7 @@ import {
   Button,
   Col,
   Divider,
-  Drawer,
+  Card,
   Form,
   Input,
   InputNumber,
@@ -28,10 +28,9 @@ import {
 } from '../utils/configValidation'
 
 interface Props {
-  open: boolean
   account?: AccountResponse
-  onClose: () => void
-  onSaved: () => void
+  disabled?: boolean
+  onSaved: (account: AccountResponse) => void
 }
 const questions = [
   '无安全问题',
@@ -47,7 +46,7 @@ const times = Array.from({ length: 97 }, (_, i) => ({
   value: i * 15,
   label: formatMinutes(i * 15),
 }))
-export default function AccountFormDrawer({ open, account, onClose, onSaved }: Props) {
+export default function AccountSettingsForm({ account, disabled, onSaved }: Props) {
   const [form] = Form.useForm<FormValues>()
   const [saving, setSaving] = useState(false)
   const { message } = App.useApp()
@@ -56,40 +55,37 @@ export default function AccountFormDrawer({ open, account, onClose, onSaved }: P
   const question = Form.useWatch('question_id', form)
   useEffect(() => {
     form.resetFields()
-    if (open)
-      form.setFieldsValue({
-        auth_mode: 'cookie',
-        question_id: 0,
-        enabled: false,
-        signin_enabled: true,
-        reply_enabled: false,
-        reply_count: 1,
-        signin_window_start: 0,
-        signin_window_end: 1440,
-        reply_window_start: 0,
-        reply_window_end: 1440,
-        ...account,
-        board_text: account?.board_ids?.join('\n') ?? '',
-        message_text: account?.reply_messages?.join('\n') ?? '',
-        password: '',
-        answer: '',
-        cookie_json: '',
-      })
-  }, [open, account, form])
-  const close = () => {
-    form.resetFields()
-    onClose()
-  }
+    form.setFieldsValue({
+      name: '色花堂',
+      auth_mode: 'cookie',
+      question_id: 0,
+      enabled: false,
+      signin_enabled: true,
+      reply_enabled: false,
+      reply_count: 1,
+      signin_window_start: 0,
+      signin_window_end: 1440,
+      reply_window_start: 0,
+      reply_window_end: 1440,
+      ...account,
+      board_text: account?.board_ids?.join('\n') ?? '',
+      message_text: account?.reply_messages?.join('\n') ?? '',
+      password: '',
+      answer: '',
+      cookie_json: '',
+    })
+  }, [account, form])
   const save = async () => {
     try {
       const values = await form.validateFields()
       const payload = buildPayload(values, Boolean(account))
       setSaving(true)
-      if (account) await updateAccount(account.id, payload)
-      else await createAccount(payload as AccountCreate)
+      const saved = account
+        ? await updateAccount(account.id, payload)
+        : await createAccount(payload as AccountCreate)
       message.success('配置已保存')
-      onSaved()
-      close()
+      onSaved(saved)
+      form.setFieldsValue({ password: '', answer: '', cookie_json: '' })
     } catch (error) {
       if (error instanceof Error) message.error(error.message)
     } finally {
@@ -126,26 +122,22 @@ export default function AccountFormDrawer({ open, account, onClose, onSaved }: P
     </Form.Item>
   )
   return (
-    <Drawer
-      title={account ? '编辑色花堂账号' : '新增色花堂账号'}
-      open={open}
-      onClose={close}
-      forceRender
-      size="min(640px, 100vw)"
+    <Card
+      title="站点与自动化配置"
       extra={
-        <Button type="primary" onClick={() => void save()} loading={saving}>
+        <Button type="primary" onClick={() => void save()} loading={saving} disabled={disabled}>
           保存配置
         </Button>
       }
     >
-      <Form form={form} layout="vertical" autoComplete="off">
+      <Form form={form} layout="vertical" autoComplete="off" disabled={disabled || saving}>
         <Alert
           type="info"
           showIcon
           title="凭据加密保存在服务器；留空表示保留原凭据，不回显已保存的密码和 Cookie。"
         />
         <Divider>登录配置</Divider>
-        <Form.Item name="name" label="账号名称" rules={[{ required: true, whitespace: true }]}>
+        <Form.Item name="name" hidden rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={200} />
         </Form.Item>
         <Form.Item label="站点入口">
@@ -268,6 +260,6 @@ export default function AccountFormDrawer({ open, account, onClose, onSaved }: P
           />
         </Space>
       </Form>
-    </Drawer>
+    </Card>
   )
 }

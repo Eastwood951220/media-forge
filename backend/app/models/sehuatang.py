@@ -22,6 +22,7 @@ class SehuatangAccount(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "sehuatang_accounts"
     __table_args__ = (
         UniqueConstraint("owner_id", "name", name="uq_sehuatang_owner_name"),
+        UniqueConstraint("owner_id", name="uq_sehuatang_single_owner"),
     )
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
     name: Mapped[str] = mapped_column(String(200))

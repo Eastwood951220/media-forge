@@ -41,8 +41,12 @@ def test_postgres_feature_upgrade_downgrade_upgrade_preserves_existing_users():
         )
         with patch("shared.runtime_config.load_runtime_config", return_value={}):
             command.stamp(cfg, "20261112_0002")
-            command.upgrade(cfg, "20261202_0001")
+            command.upgrade(cfg, "20261202_0002")
             assert FEATURE_TABLES <= set(inspect(engine).get_table_names())
+            assert any(
+                c["column_names"] == ["owner_id"]
+                for c in inspect(engine).get_unique_constraints("sehuatang_accounts")
+            )
             assert "started_at" in {
                 c["name"] for c in inspect(engine).get_columns("sehuatang_actions")
             }
@@ -50,12 +54,12 @@ def test_postgres_feature_upgrade_downgrade_upgrade_preserves_existing_users():
             assert not FEATURE_TABLES & set(inspect(engine).get_table_names())
             with engine.connect() as conn:
                 assert conn.scalar(text("select count(*) from users")) == 1
-            command.upgrade(cfg, "20261202_0001")
+            command.upgrade(cfg, "20261202_0002")
             assert FEATURE_TABLES <= set(inspect(engine).get_table_names())
             with engine.connect() as conn:
                 assert (
                     conn.scalar(text("select version_num from alembic_version"))
-                    == "20261202_0001"
+                    == "20261202_0002"
                 )
 
 
@@ -183,3 +187,41 @@ def test_postgres_backup_restores_encrypted_accounts_and_history(tmp_path):
             with admin.connect() as conn:
                 conn.execute(text(f'DROP DATABASE IF EXISTS "{copy_name}"'))
             admin.dispose()
+
+
+def test_single_account_migration_does_not_delete_legacy_duplicates():
+    import pytest
+    from backend.app.models.sehuatang import SehuatangAccount
+
+    with postgres_schema() as (engine, factory, url):
+        User.__table__.create(engine)
+        owner = uuid.uuid4()
+        with factory() as db:
+            db.add(
+                User(id=owner, username="legacy-fixture", hashed_password="fake-only")
+            )
+            db.commit()
+        cfg = Config(str(ROOT / "backend/alembic.ini"))
+        cfg.set_main_option("script_location", str(ROOT / "backend/alembic"))
+        cfg.set_main_option(
+            "sqlalchemy.url",
+            url.render_as_string(hide_password=False).replace("%", "%%"),
+        )
+        with patch("shared.runtime_config.load_runtime_config", return_value={}):
+            command.stamp(cfg, "20261112_0002")
+            command.upgrade(cfg, "20261202_0001")
+            with factory() as db:
+                db.add_all(
+                    [
+                        SehuatangAccount(owner_id=owner, name="legacy one"),
+                        SehuatangAccount(owner_id=owner, name="legacy two"),
+                    ]
+                )
+                db.commit()
+            with pytest.raises(RuntimeError, match="不会自动删除"):
+                command.upgrade(cfg, "20261202_0002")
+            with engine.connect() as connection:
+                assert (
+                    connection.scalar(text("select count(*) from sehuatang_accounts"))
+                    == 2
+                )

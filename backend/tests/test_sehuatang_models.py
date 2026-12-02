@@ -84,3 +84,12 @@ def test_action_slot_unique_and_history_preserved(db_session, test_user):
     db_session.add(row)
     db_session.commit()
     assert row.owner_id == test_user.id and row.account_name_snapshot == "deleted"
+
+
+def test_database_rejects_second_account_for_owner(db_session, test_user):
+    db_session.add(SehuatangAccount(owner_id=test_user.id, name="one"))
+    db_session.commit()
+    db_session.add(SehuatangAccount(owner_id=test_user.id, name="two"))
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()

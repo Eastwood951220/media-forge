@@ -105,3 +105,27 @@ def test_static_board_links_normalize():
         name="x", board_ids=["https://www.sehuatang.org/forum-103-1.html", "103"]
     )
     assert body.board_ids == ["103"]
+
+
+def test_only_one_account_per_owner(db_session, test_user, other_user, monkeypatch):
+    svc = service(db_session, monkeypatch)
+    svc.create(
+        test_user.id,
+        AccountCreate(
+            name="first", auth_mode="password", username="u", password="fake"
+        ),
+    )
+    with pytest.raises(HTTPException) as exc:
+        svc.create(
+            test_user.id,
+            AccountCreate(
+                name="second", auth_mode="password", username="u2", password="fake"
+            ),
+        )
+    assert exc.value.status_code == 409
+    assert svc.create(
+        other_user.id,
+        AccountCreate(
+            name="other user", auth_mode="password", username="u", password="fake"
+        ),
+    ).id

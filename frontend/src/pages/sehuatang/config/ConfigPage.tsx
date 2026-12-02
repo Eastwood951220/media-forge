@@ -1,36 +1,58 @@
 import { useState } from 'react'
-import { Alert, App, Button, Card, Empty, Popconfirm, Space, Table, Tag, Typography } from 'antd'
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Alert, App, Button, Card, Descriptions, Space, Tag, Typography } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
 import {
-  deleteAccount,
   pauseAccount,
   resumeAccount,
   signin,
   testSession,
   type AccountResponse,
 } from '@/api/sehuatang/accounts'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { useSehuatangAccounts } from './hooks/useSehuatangAccounts'
-import AccountFormDrawer from './components/AccountFormDrawer'
-import ActionHistoryDrawer from './components/ActionHistoryDrawer'
+import AccountSettingsForm from './components/AccountSettingsForm'
 import { showTime } from '../shared/historyDisplay'
 import styles from './ConfigPage.module.less'
+
+function SingleAccountEditor({
+  initialAccount,
+  disabled,
+  onSaved,
+}: {
+  initialAccount?: AccountResponse
+  disabled: boolean
+  onSaved: () => void
+}) {
+  const [account, setAccount] = useState(initialAccount)
+  return (
+    <AccountSettingsForm
+      account={account}
+      disabled={disabled}
+      onSaved={(saved) => {
+        setAccount(saved)
+        onSaved()
+      }}
+    />
+  )
+}
+
 export default function ConfigPage() {
   const query = useSehuatangAccounts()
+  const scope = useAuthStore((state) => state.sessionScope)
   const { message } = App.useApp()
-  const [editing, setEditing] = useState<AccountResponse>()
-  const [open, setOpen] = useState(false)
-  const [history, setHistory] = useState<AccountResponse>()
-  const [busy, setBusy] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const row = query.data?.items[0]
   const ready = query.data?.credential_key_ready ?? false
-  const run = async (id: string, fn: () => Promise<unknown>) => {
-    setBusy(id)
+  const duplicate = (query.data?.items.length ?? 0) > 1
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true)
     try {
       await fn()
       await query.refresh()
     } catch {
-      /* request layer owns error reporting */
+      /* shared request layer reports errors */
     } finally {
-      setBusy(undefined)
+      setBusy(false)
     }
   }
   return (
@@ -38,197 +60,138 @@ export default function ConfigPage() {
       <div className={styles.header}>
         <div>
           <Typography.Title level={3}>色花堂配置</Typography.Title>
-          <Typography.Text type="secondary">
-            管理登录凭据、每日随机签到和多板块首页随机回帖。
-          </Typography.Text>
+          <Typography.Text type="secondary">统一配置本站账号、每日签到和随机回帖。</Typography.Text>
         </div>
-        <Space>
-          <Button
-            icon={<ReloadOutlined />}
-            loading={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            刷新
-          </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            disabled={!ready}
-            onClick={() => {
-              setEditing(undefined)
-              setOpen(true)
-            }}
-          >
-            新增账号
-          </Button>
-        </Space>
+        <Button
+          icon={<ReloadOutlined />}
+          loading={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          刷新状态
+        </Button>
       </div>
-      {query.isError && (
-        <Alert
-          type="error"
-          showIcon
-          title="配置加载失败"
-          action={<Button onClick={() => void query.refetch()}>重试</Button>}
-        />
-      )}
+      {query.isError && <Alert type="error" showIcon title="配置加载失败，请重试" />}
       {query.data && !ready && (
         <Alert
           type="warning"
           showIcon
-          title="请在服务器配置 FORUM_CREDENTIAL_KEY 后重启后端，才能保存凭据和启用自动任务。"
+          title="请在服务器配置 FORUM_CREDENTIAL_KEY 并重启后端，凭据会加密保存。"
         />
       )}
-      <Alert
-        type="info"
-        showIcon
-        title="站点入口：https://www.sehuatang.org/index.php"
-        description="仅读取指定板块第一页；签到和每条回帖分别随机安排。真实站点写入需完成验收，遇到人工验证会暂停。"
-      />
-      <Card title="账号与自动任务">
-        <Table<AccountResponse>
-          rowKey="id"
-          loading={query.isLoading}
-          dataSource={query.data?.items ?? []}
-          scroll={{ x: 1150 }}
-          locale={{
-            emptyText: <Empty description="暂无账号，请先新增账号并检测登录状态" />,
-          }}
-          columns={[
-            {
-              title: '账号',
-              dataIndex: 'name',
-              render: (_, r) => (
-                <Space orientation="vertical" size={0}>
-                  <strong>{r.name}</strong>
-                  <Typography.Text type="secondary">
-                    {r.auth_mode === 'cookie' ? 'Cookie 登录' : r.username}
-                  </Typography.Text>
-                </Space>
-              ),
-            },
-            {
-              title: '状态',
-              render: (_, r) => (
-                <Space orientation="vertical" size={2}>
-                  <Tag color={r.paused ? 'warning' : r.enabled ? 'processing' : 'default'}>
-                    {r.paused ? '已暂停' : r.enabled ? '已启用' : '未启用'}
-                  </Tag>
-                  <Typography.Text type="secondary">
-                    {r.session_status === 'authenticated'
+      {duplicate && (
+        <Alert
+          type="error"
+          showIcon
+          title="历史配置存在多个账号，请先明确保留一个账号；本页面不会自动删除已有账号或历史。"
+        />
+      )}
+      <div className={styles.configLayout}>
+        <div className={styles.configLeft}>
+          {query.isLoading ? (
+            <Card loading />
+          ) : (
+            <SingleAccountEditor
+              key={`${scope}:${row?.id ?? 'new'}`}
+              initialAccount={row}
+              disabled={!ready || duplicate || query.isError}
+              onSaved={() => void query.refresh()}
+            />
+          )}
+        </div>
+        <div className={styles.configRight}>
+          <Card
+            title="登录与运行状态"
+            extra={
+              <Tag color={row?.paused ? 'warning' : row?.enabled ? 'processing' : 'default'}>
+                {row?.paused ? '已暂停' : row?.enabled ? '已启用' : '未启用'}
+              </Tag>
+            }
+          >
+            <Descriptions
+              column={1}
+              size="small"
+              items={[
+                {
+                  key: 'site',
+                  label: '站点',
+                  children: (
+                    <a href="https://www.sehuatang.org/index.php" target="_blank" rel="noreferrer">
+                      www.sehuatang.org
+                    </a>
+                  ),
+                },
+                {
+                  key: 'session',
+                  label: '登录状态',
+                  children: !row
+                    ? '尚未保存账号'
+                    : row.session_status === 'authenticated'
                       ? '登录已确认'
-                      : r.session_status === 'needs_attention'
+                      : row.session_status === 'needs_attention'
                         ? '需要人工处理'
-                        : '登录待检测'}
-                  </Typography.Text>
-                  {r.weekly_rest_days?.length ? (
-                    <Typography.Text type="secondary">
-                      本周休息：{r.weekly_rest_days.join('、')}
-                    </Typography.Text>
-                  ) : null}
-                  {r.pause_reason && (
-                    <Typography.Text type="warning">{r.pause_reason}</Typography.Text>
-                  )}
-                </Space>
-              ),
-            },
-            {
-              title: '下次签到',
-              dataIndex: 'next_signin_at',
-              render: showTime,
-            },
-            {
-              title: '下次回帖',
-              render: (_, r) => (
-                <Space orientation="vertical" size={0}>
-                  {showTime(r.next_reply_at)}
-                  {r.reply_enabled && (
-                    <Typography.Text type="secondary">每天最多 {r.reply_count} 条</Typography.Text>
-                  )}
-                  {r.planning_note && (
-                    <Typography.Text type="warning">{r.planning_note}</Typography.Text>
-                  )}
-                </Space>
-              ),
-            },
-            {
-              title: '操作',
-              width: 370,
-              render: (_, r) => (
-                <Space wrap>
-                  <Button
-                    size="small"
-                    disabled={!ready || Boolean(busy)}
-                    onClick={() => {
-                      setEditing(r)
-                      setOpen(true)
-                    }}
-                  >
-                    配置
-                  </Button>
-                  <Button
-                    size="small"
-                    loading={busy === r.id}
-                    disabled={!ready || Boolean(busy)}
-                    onClick={() =>
-                      void run(r.id, async () => {
-                        const result = await testSession(r.id)
-                        message.info(result.reason)
-                      })
-                    }
-                  >
-                    检测登录
-                  </Button>
-                  <Button
-                    size="small"
-                    disabled={!ready || !r.enabled || r.paused || Boolean(busy)}
-                    onClick={() =>
-                      void run(r.id, async () => {
-                        const result = await signin(r.id)
-                        message.info(result.message)
-                      })
-                    }
-                  >
-                    签到
-                  </Button>
-                  <Button
-                    size="small"
-                    disabled={Boolean(busy)}
-                    onClick={() =>
-                      void run(r.id, () => (r.paused ? resumeAccount(r.id) : pauseAccount(r.id)))
-                    }
-                  >
-                    {r.paused ? '恢复' : '暂停'}
-                  </Button>
-                  <Button size="small" onClick={() => setHistory(r)}>
-                    记录
-                  </Button>
-                  <Popconfirm
-                    title="删除账号及凭据？脱敏历史将保留。"
-                    onConfirm={() => run(r.id, () => deleteAccount(r.id))}
-                  >
-                    <Button size="small" danger disabled={Boolean(busy)}>
-                      删除
-                    </Button>
-                  </Popconfirm>
-                </Space>
-              ),
-            },
-          ]}
-        />
-      </Card>
-      <AccountFormDrawer
-        open={open}
-        account={editing}
-        onClose={() => setOpen(false)}
-        onSaved={() => void query.refresh()}
-      />
-      {history && (
-        <ActionHistoryDrawer
-          key={history.id}
-          account={history}
-          onClose={() => setHistory(undefined)}
-        />
-      )}
+                        : '待检测',
+                },
+                { key: 'signin', label: '下次签到', children: showTime(row?.next_signin_at) },
+                { key: 'reply', label: '下次回帖', children: showTime(row?.next_reply_at) },
+                {
+                  key: 'rest',
+                  label: '本周休息',
+                  children: row?.weekly_rest_days?.join('、') || '启用后生成周计划',
+                },
+              ]}
+            />
+            {row?.pause_reason && <Alert type="warning" title={row.pause_reason} />}
+            {row?.planning_note && (
+              <Typography.Paragraph type="secondary">{row.planning_note}</Typography.Paragraph>
+            )}
+            <Space wrap className={styles.statusActions}>
+              <Button
+                disabled={!row || !ready || busy}
+                loading={busy}
+                onClick={() =>
+                  row &&
+                  void run(async () => {
+                    const result = await testSession(row.id)
+                    message.info(result.reason)
+                  })
+                }
+              >
+                检测登录
+              </Button>
+              <Button
+                disabled={!row || !ready || !row.enabled || row.paused || busy}
+                onClick={() =>
+                  row &&
+                  void run(async () => {
+                    const result = await signin(row.id)
+                    message.info(result.message)
+                  })
+                }
+              >
+                签到
+              </Button>
+              <Button
+                disabled={!row || busy}
+                onClick={() =>
+                  row && void run(() => (row.paused ? resumeAccount(row.id) : pauseAccount(row.id)))
+                }
+              >
+                {row?.paused ? '恢复自动任务' : '暂停自动任务'}
+              </Button>
+              <Button href="/sehuatang/history">操作历史</Button>
+            </Space>
+          </Card>
+          <Card title="执行规则">
+            <Typography.Paragraph>
+              每周随机休息 1–2 天，休息日不签到、不回帖。周计划会保存，重启不重新抽取。
+            </Typography.Paragraph>
+            <Typography.Paragraph type="secondary">
+              仅取指定板块第一页；每次随机选帖和语句。结果不明不会自动重发，遇到人工验证会暂停。
+            </Typography.Paragraph>
+            <Alert type="info" showIcon title="真实站点写入需完成验收后启用。" />
+          </Card>
+        </div>
+      </div>
     </div>
   )
 }

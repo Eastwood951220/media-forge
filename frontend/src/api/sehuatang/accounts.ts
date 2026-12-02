@@ -27,6 +27,7 @@ export type AccountUpdate = Partial<AccountCreate> & {
 }
 export interface AccountResponse extends Omit<AccountCreate, 'password' | 'answer' | 'cookies'> {
   id: string
+  config_version?: number
   has_password: boolean
   has_answer: boolean
   has_cookies: boolean
@@ -63,8 +64,14 @@ export interface ActionPage {
   size: number
 }
 const BASE = '/api/sehuatang/accounts'
+// QueryClient already deduplicates inside the login scope; never share transport promises across users.
+const PRIVATE_READ = { repeatStrategy: 'none' as const, cache: false }
 export const fetchAccounts = () =>
-  request.get<{ items: AccountResponse[]; credential_key_ready: boolean }>(BASE)
+  request.get<{ items: AccountResponse[]; credential_key_ready: boolean }>(
+    BASE,
+    undefined,
+    PRIVATE_READ,
+  )
 export const createAccount = (body: AccountCreate) =>
   request.post<AccountResponse>(BASE, body, { isRepeatSubmit: false })
 export const updateAccount = (id: string, body: AccountUpdate) =>
@@ -82,7 +89,7 @@ export const signin = (id: string) => request.post<{ message: string }>(`${BASE}
 export const pauseAccount = (id: string) => request.post(`${BASE}/${id}/pause`)
 export const resumeAccount = (id: string) => request.post(`${BASE}/${id}/resume`)
 export const fetchActions = (id: string, params: Record<string, unknown>) =>
-  request.get<ActionPage>(`${BASE}/${id}/actions`, params)
+  request.get<ActionPage>(`${BASE}/${id}/actions`, params, PRIVATE_READ)
 export const verifyAction = (id: string, actionId: string) =>
   request.post<{ state: string; reason: string }>(
     `${BASE}/${id}/actions/${actionId}/verify`,
@@ -91,4 +98,4 @@ export const verifyAction = (id: string, actionId: string) =>
   )
 
 export const fetchDailyActions = (params: Record<string, unknown>) =>
-  request.get<ActionPage>('/api/sehuatang/actions', params)
+  request.get<ActionPage>('/api/sehuatang/actions', params, PRIVATE_READ)

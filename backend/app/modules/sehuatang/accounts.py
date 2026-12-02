@@ -99,6 +99,15 @@ class AccountService:
         return row
 
     def create(self, owner_id, body):
+        from backend.app.models.user import User
+
+        self.db.scalar(select(User).where(User.id == owner_id).with_for_update())
+        if self.db.scalar(
+            select(SehuatangAccount.id)
+            .where(SehuatangAccount.owner_id == owner_id)
+            .limit(1)
+        ):
+            raise HTTPException(409, "色花堂只需配置一个账号，请修改已有配置")
         return self._save(SehuatangAccount(owner_id=owner_id), body.model_dump())
 
     def update(self, owner_id, account_id, body):
