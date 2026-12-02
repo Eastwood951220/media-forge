@@ -5,7 +5,7 @@ from typing import Literal
 
 @dataclass
 class AccountAuth:
-    mode: Literal['password', 'cookie']
+    mode: Literal["password", "cookie"]
     username: str | None = None
     password: str | None = None
     question_id: int = 0
@@ -29,7 +29,14 @@ class Topic:
 
 @dataclass
 class OperationResult:
-    state: Literal['succeeded','already_done','not_submitted','needs_attention','unknown','failed']
+    state: Literal[
+        "succeeded",
+        "already_done",
+        "not_submitted",
+        "needs_attention",
+        "unknown",
+        "failed",
+    ]
     reason: str
     remote_post_id: str | None = None
     remote_url: str | None = None
