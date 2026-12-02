@@ -39,7 +39,7 @@ class SehuatangSite:
     def test_session(self,session):
         state=parse_login_state(self.request(session,'GET','/index.php').text)
         return OperationResult('succeeded' if state=='authenticated' else 'needs_attention',
-                               '登录状态有效' if state=='authenticated' else '需要登录或人工验证')
+                               '登录状态有效' if state=='authenticated' else ('登录已失效' if state=='anonymous' else '需要登录或人工验证'))
 
     def login(self,auth):
         from .browser import BrowserSessionProvider
