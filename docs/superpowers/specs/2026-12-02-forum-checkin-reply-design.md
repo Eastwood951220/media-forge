@@ -1,7 +1,7 @@
-# 98堂自动签到与随机回帖设计
+# 色花堂模块：自动签到与随机回帖设计
 
 日期：2026-12-02
-状态：方案已选定；详细设计待用户确认。本文不是实现完成记录。
+状态：用户已确认详细设计，并补充独立「色花堂」模块、当前能力放在「配置」中的要求。本文不是实现完成记录。
 
 ## 1. 目标与已确认范围
 
@@ -13,6 +13,7 @@
 - 回帖在当天随机时间执行，允许回复多个帖子，回复语句随机。
 - 从指定的几个板块随机挑选帖子，基本只取各板块第一页。
 - 采用“HTTP 为主，浏览器按需辅助”的集成方案。
+- 新增独立「色花堂」模块；账号、签到及回帖选项放在该模块的「配置」中，后续功能在同一模块扩展，本次不预先添加。
 
 以下未由用户逐项指定，属于本设计提出的默认值，可在确认设计时修改：
 - 每个账号独立配置，登录方式二选一；允许同一用户维护多个账号，不提供批量注册或账号导入。
@@ -58,11 +59,11 @@
 
 ## 4. 模块边界与页面
 
-建议增加独立 `backend/app/modules/forum/`，内部按 accounts、automation、scheduler、adapters 分职责；ORM 模型放 `backend/app/models/`，迁移放 `backend/alembic/`。
+建议增加独立 `backend/app/modules/sehuatang/`，内部按 accounts、automation、scheduler、adapters 分职责；ORM 模型放 `backend/app/models/`，迁移放 `backend/alembic/`。
 
 论坛适配代码只实现本站，提供登录/检测会话、签到状态/提交、读取板块首页、检查帖子/提交回复/核实结果等方法。不把签到或回帖塞入 CrawlRun 和电影入库流程。
 
-新增 `frontend/src/pages/forum/`，沿用现有路由、API、TanStack Query、CSS modules 约定。建议一个“论坛助手”入口 `/forum/accounts`，配置与日志在该模块内查看，不构造新仪表盘。更新路由标签及 frontend/README.md。
+新增 `frontend/src/pages/sehuatang/`，沿用现有路由、API、TanStack Query、CSS modules 约定。侧边栏新增独立「色花堂」分组，首版仅有「配置」子菜单 `/sehuatang/config`；`/sehuatang` 重定向至配置。配置页负责账号、签到及回帖规则，运行记录以账号记录抽屉查看，不增加独立日志菜单或仪表盘。目录采用 `frontend/src/pages/sehuatang/config/`，为以后实际新增功能保留模块边界，但本次不创建占位页面或通用插件系统。更新路由标签及 frontend/README.md。
 
 页面包含：
 - 账号列表：名称、登录方式、启用状态、会话状态、下次签到/回帖时间、最近结果。
@@ -94,17 +95,17 @@
 
 ## 6. 数据模型
 
-### ForumAccount
+### SehuatangAccount
 
 id、owner_id、name、site_key、base_url、auth_mode、username、question_id、encrypted_credentials、encrypted_session、session_ua、session_status、enabled、signin_enabled、reply_enabled、timezone、signin_window_start/end、reply_window_start/end、reply_count、board_ids、reply_messages、config_version、created_at、updated_at。
 
 账号登录秘密与运行会话分开更新。board_ids 去重；回复池去除空项，保留文本内容。允许关闭回帖时不填板块与语句池，启用时严格校验。账号配置可编辑；计划中已完成的事实不因修改而改变。
 
-### ForumDailyPlan
+### SehuatangDailyPlan
 
 id、account_id、local_date、timezone_snapshot、config_version、planned_reply_count、planning_note、created_at；唯一键 `(account_id, local_date)`。当天存在计划后禁止因重启重新抽取整天时间。
 
-### ForumAction
+### SehuatangAction
 
 id、plan_id、account_id、kind（signin/reply）、slot_index、scheduled_at、expires_at、status、attempt_count、next_attempt_at、lease_owner、lease_expires_at、board_id、tid、message_snapshot、submitted_at、confirmed_at、remote_post_id/url、error_code、safe_message、created_at、updated_at。
 
@@ -155,7 +156,7 @@ id、plan_id、account_id、kind（signin/reply）、slot_index、scheduled_at�
 
 ## 10. API 与配置契约
 
-建议前缀 `/api/forum`，复用 CurrentUser、数据库依赖及 success 响应格式：
+建议前缀 `/api/sehuatang`，复用 CurrentUser、数据库依赖及 success 响应格式：
 - GET/POST `/accounts`；GET/PATCH/DELETE `/accounts/{id}`。
 - POST `/accounts/{id}/test-session`（不发帖、不签到）；POST `/accounts/{id}/signin`（复用当天动作）。
 - POST `/accounts/{id}/pause`、`/resume`。
