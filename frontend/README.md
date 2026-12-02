@@ -259,3 +259,10 @@ Jellyfin API Key support this. Agent tokens stored only as hashes cannot be reco
 ### 定时采集后续流程
 
 定时任务抽屉保留多任务选择，`postprocess_config` 保存本批筛选规则与后续预设，包含 `max_actors`（留空为不限制）。后续流程按存储→STRM→刮削的依赖顺序选择。历史抽屉展示本批筛选统计，并提供持久化联动入口；不使用影片列表的分页结果作为批次输入。
+
+## 色花堂模块
+
+独立侧栏「色花堂 → 配置」，路由 `/sehuatang/config`（`/sehuatang` 重定向）。
+页面位于 `src/pages/sehuatang/config/`，接口位于 `src/api/sehuatang/accounts.ts`。
+配置页管理账号密码/安全问题或 Cookie、随机签到与多板块首页随机回帖；运行记录使用账号记录抽屉。
+后端须配置 `FORUM_CREDENTIAL_KEY`；未配置时仅展示提示，不启用任务。真实站点写入尚需验收，结果不明不会重发。

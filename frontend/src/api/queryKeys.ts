@@ -1,12 +1,17 @@
 export const queryKeys = {
+  sehuatang: {
+    accounts: () => ['sehuatang', 'accounts'] as const,
+    actions: (id: string, filters: Record<string, unknown>) =>
+      ['sehuatang', id, 'actions', filters] as const,
+    status: (id: string) => ['sehuatang', id, 'status'] as const,
+  },
   dashboard: {
     overview: () => ['dashboard', 'overview'] as const,
   },
   crawlerAgent: {
     all: () => ['crawlerAgent'] as const,
     status: () => ['crawlerAgent', 'status'] as const,
-    events: (params: Record<string, unknown> = {}) =>
-      ['crawlerAgent', 'events', params] as const,
+    events: (params: Record<string, unknown> = {}) => ['crawlerAgent', 'events', params] as const,
   },
   crawlerRunAgent: {
     all: (runId: string) => ['crawlerRunAgent', runId] as const,

@@ -1,0 +1,83 @@
+import { request } from '@/request'
+
+export interface AccountCreate {
+  name: string
+  base_url?: string
+  auth_mode: 'password' | 'cookie'
+  username?: string
+  password?: string
+  question_id?: number
+  answer?: string
+  cookies?: Record<string, unknown>[]
+  enabled?: boolean
+  signin_enabled?: boolean
+  reply_enabled?: boolean
+  signin_window_start?: number
+  signin_window_end?: number
+  reply_window_start?: number
+  reply_window_end?: number
+  reply_count?: number
+  board_ids?: string[]
+  reply_messages?: string[]
+}
+export type AccountUpdate = Partial<AccountCreate> & {
+  clear_password?: boolean
+  clear_answer?: boolean
+  clear_cookies?: boolean
+}
+export interface AccountResponse extends Omit<AccountCreate, 'password' | 'answer' | 'cookies'> {
+  id: string
+  has_password: boolean
+  has_answer: boolean
+  has_cookies: boolean
+  session_status: string
+  paused: boolean
+  pause_reason?: string
+  next_signin_at?: string
+  next_reply_at?: string
+  planning_note?: string
+}
+export interface ActionResponse {
+  id: string
+  kind: string
+  status: string
+  scheduled_at: string
+  expires_at: string
+  tid?: string
+  board_id?: string
+  message_snapshot?: string
+  safe_message?: string
+  remote_url?: string
+}
+export interface ActionPage {
+  items: ActionResponse[]
+  total: number
+  page: number
+  size: number
+}
+const BASE = '/api/sehuatang/accounts'
+export const fetchAccounts = () =>
+  request.get<{ items: AccountResponse[]; credential_key_ready: boolean }>(BASE)
+export const createAccount = (body: AccountCreate) => request.post<AccountResponse>(BASE, body)
+export const updateAccount = (id: string, body: AccountUpdate) =>
+  request<AccountResponse>({
+    url: `${BASE}/${id}`,
+    method: 'patch',
+    data: body,
+  })
+export const deleteAccount = (id: string) => request.delete(`${BASE}/${id}`)
+export const testSession = (id: string) =>
+  request.post<{ state: string; reason: string }>(`${BASE}/${id}/test-session`, undefined, {
+    timeout: 120000,
+  })
+export const signin = (id: string) => request.post<{ message: string }>(`${BASE}/${id}/signin`)
+export const pauseAccount = (id: string) => request.post(`${BASE}/${id}/pause`)
+export const resumeAccount = (id: string) => request.post(`${BASE}/${id}/resume`)
+export const fetchActions = (id: string, params: Record<string, unknown>) =>
+  request.get<ActionPage>(`${BASE}/${id}/actions`, params)
+export const verifyAction = (id: string, actionId: string) =>
+  request.post<{ state: string; reason: string }>(
+    `${BASE}/${id}/actions/${actionId}/verify`,
+    undefined,
+    { timeout: 60000 },
+  )

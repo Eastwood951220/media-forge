@@ -6,6 +6,10 @@ export type RouteTagMeta = {
 }
 
 const ROUTE_TAGS: Array<{ pattern: RegExp; meta: RouteTagMeta }> = [
+  {
+    pattern: /^\/sehuatang\/config$/,
+    meta: { title: '色花堂配置', activeMenu: '/sehuatang/config' },
+  },
   { pattern: /^\/$/, meta: { title: '仪表盘', affix: true } },
   { pattern: /^\/crawler\/tasks$/, meta: { title: '任务列表' } },
   { pattern: /^\/crawler\/config$/, meta: { title: '爬虫配置' } },
@@ -21,7 +25,10 @@ const ROUTE_TAGS: Array<{ pattern: RegExp; meta: RouteTagMeta }> = [
       singletonKey: '/crawler/tasks/:id/edit',
     },
   },
-  { pattern: /^\/crawler\/runs$/, meta: { title: '运行记录', activeMenu: '/crawler/runs' } },
+  {
+    pattern: /^\/crawler\/runs$/,
+    meta: { title: '运行记录', activeMenu: '/crawler/runs' },
+  },
   {
     pattern: /^\/crawler\/runs\/[^/]+$/,
     meta: {
@@ -30,9 +37,18 @@ const ROUTE_TAGS: Array<{ pattern: RegExp; meta: RouteTagMeta }> = [
       singletonKey: '/crawler/runs/:id',
     },
   },
-  { pattern: /^\/crawler\/schedules$/, meta: { title: '定时任务', activeMenu: '/crawler/schedules' } },
-  { pattern: /^\/content\/movies$/, meta: { title: '影片列表', singletonKey: '/content/movies' } },
-  { pattern: /^\/content\/actresses$/, meta: { title: '女优列表', singletonKey: '/content/actresses' } },
+  {
+    pattern: /^\/crawler\/schedules$/,
+    meta: { title: '定时任务', activeMenu: '/crawler/schedules' },
+  },
+  {
+    pattern: /^\/content\/movies$/,
+    meta: { title: '影片列表', singletonKey: '/content/movies' },
+  },
+  {
+    pattern: /^\/content\/actresses$/,
+    meta: { title: '女优列表', singletonKey: '/content/actresses' },
+  },
   {
     pattern: /^\/content\/actresses\/[^/]+$/,
     meta: {
@@ -72,9 +88,11 @@ const ROUTE_TAGS: Array<{ pattern: RegExp; meta: RouteTagMeta }> = [
 ]
 
 export function getRouteTagMeta(pathname: string): RouteTagMeta {
-  return ROUTE_TAGS.find((item) => item.pattern.test(pathname))?.meta ?? {
-    title: pathname,
-  }
+  return (
+    ROUTE_TAGS.find((item) => item.pattern.test(pathname))?.meta ?? {
+      title: pathname,
+    }
+  )
 }
 
 export function getFullPath(pathname: string, searchStr: string): string {

@@ -15,6 +15,7 @@ import AppLayout from '@/layout'
 // Route pages load on demand, so opening one page no longer downloads and
 // parses the crawler, storage, movie, chart, and editor code of every other
 // page. The authenticated shell stays eager because every route needs it.
+const SehuatangConfigPage = lazyRouteComponent(() => import('@/pages/sehuatang/config/ConfigPage'))
 const LoginPage = lazyRouteComponent(() => import('@/pages/login/LoginPage'))
 const InitPage = lazyRouteComponent(() => import('@/pages/init/InitPage'))
 const DashboardPage = lazyRouteComponent(() => import('@/pages/dashboard/DashboardPage'))
@@ -23,18 +24,36 @@ const TaskListPage = lazyRouteComponent(() => import('@/pages/crawler/tasks/Task
 const TaskFormPage = lazyRouteComponent(() => import('@/pages/crawler/tasks/TaskFormPage'))
 const RunListPage = lazyRouteComponent(() => import('@/pages/crawler/runs/RunListPage'))
 const RunDetailPage = lazyRouteComponent(() => import('@/pages/crawler/runs/RunDetailPage'))
-const ScheduleListPage = lazyRouteComponent(() => import('@/pages/crawler/schedules/ScheduleListPage'))
-const ActressListPage = lazyRouteComponent(() => import('@/pages/content/actresses/ActressListPage'))
-const ActressDetailPage = lazyRouteComponent(() => import('@/pages/content/actresses/ActressDetailPage'))
+const ScheduleListPage = lazyRouteComponent(
+  () => import('@/pages/crawler/schedules/ScheduleListPage'),
+)
+const ActressListPage = lazyRouteComponent(
+  () => import('@/pages/content/actresses/ActressListPage'),
+)
+const ActressDetailPage = lazyRouteComponent(
+  () => import('@/pages/content/actresses/ActressDetailPage'),
+)
 const MovieListPage = lazyRouteComponent(() => import('@/pages/content/movies/MovieListPage'))
 const BackupPage = lazyRouteComponent(() => import('@/pages/backup/BackupPage'))
-const StorageConfigPage = lazyRouteComponent(() => import('@/pages/storage/config/StorageConfigPage'))
-const StorageTaskListPage = lazyRouteComponent(() => import('@/pages/storage/tasks/StorageTaskListPage'))
-const StorageTaskDetailPage = lazyRouteComponent(() => import('@/pages/storage/tasks/StorageTaskDetailPage'))
-const StorageSubTaskDetailPage = lazyRouteComponent(() => import('@/pages/storage/tasks/StorageSubTaskDetailPage'))
-const ScrapingConfigPage = lazyRouteComponent(() => import('@/pages/scraping/config/ScrapingConfigPage'))
+const StorageConfigPage = lazyRouteComponent(
+  () => import('@/pages/storage/config/StorageConfigPage'),
+)
+const StorageTaskListPage = lazyRouteComponent(
+  () => import('@/pages/storage/tasks/StorageTaskListPage'),
+)
+const StorageTaskDetailPage = lazyRouteComponent(
+  () => import('@/pages/storage/tasks/StorageTaskDetailPage'),
+)
+const StorageSubTaskDetailPage = lazyRouteComponent(
+  () => import('@/pages/storage/tasks/StorageSubTaskDetailPage'),
+)
+const ScrapingConfigPage = lazyRouteComponent(
+  () => import('@/pages/scraping/config/ScrapingConfigPage'),
+)
 const ScrapingTaskListPage = lazyRouteComponent(() => import('@/pages/scraping/tasks/TaskListPage'))
-const ScrapingTaskDetailPage = lazyRouteComponent(() => import('@/pages/scraping/tasks/TaskDetailPage'))
+const ScrapingTaskDetailPage = lazyRouteComponent(
+  () => import('@/pages/scraping/tasks/TaskDetailPage'),
+)
 
 const rootRoute = createRootRoute({
   component: function RootLayout() {
@@ -213,11 +232,26 @@ const backupRoute = createRoute({
   component: BackupPage,
 })
 
+const sehuatangConfigRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: '/sehuatang/config',
+  component: SehuatangConfigPage,
+})
+const sehuatangIndexRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: '/sehuatang',
+  beforeLoad: () => {
+    throw redirect({ to: '/sehuatang/config' })
+  },
+})
+
 const routeTree = rootRoute.addChildren([
   initRoute,
   loginRoute,
   layoutRoute.addChildren([
     indexRoute,
+    sehuatangIndexRoute,
+    sehuatangConfigRoute,
     crawlerIndexRoute,
     crawlerTasksRoute,
     crawlerConfigRoute,

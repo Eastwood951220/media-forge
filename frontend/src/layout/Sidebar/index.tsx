@@ -23,6 +23,12 @@ const { Sider } = Layout
 
 const menuItems: MenuProps['items'] = [
   {
+    key: 'sehuatang',
+    icon: <ClockCircleOutlined />,
+    label: '色花堂',
+    children: [{ key: '/sehuatang/config', icon: <SettingOutlined />, label: '配置' }],
+  },
+  {
     key: '/',
     icon: <DashboardOutlined />,
     label: '仪表盘',
@@ -119,7 +125,9 @@ type SideMenuProps = {
 export function SideMenu({ collapsed }: SideMenuProps) {
   const navigate = useNavigate()
   const darkMode = useThemeStore((state) => state.darkMode)
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
   const selectedKey = pathname.startsWith('/crawler/tasks')
     ? '/crawler/tasks'
     : pathname.startsWith('/crawler/runs')
@@ -129,21 +137,22 @@ export function SideMenu({ collapsed }: SideMenuProps) {
         : pathname.startsWith('/crawler/config')
           ? '/crawler/config'
           : pathname.startsWith('/storage/tasks')
-          ? '/storage/tasks'
-          : pathname.startsWith('/storage/config')
-            ? '/storage/config'
-            : pathname.startsWith('/scraping/tasks')
-              ? '/scraping/tasks'
-              : pathname.startsWith('/scraping/config')
-                ? '/scraping/config'
-                : pathname.startsWith('/content/movies')
-                ? '/content/movies'
-                : pathname.startsWith('/content/actresses')
-                  ? '/content/actresses'
-                  : pathname
+            ? '/storage/tasks'
+            : pathname.startsWith('/storage/config')
+              ? '/storage/config'
+              : pathname.startsWith('/scraping/tasks')
+                ? '/scraping/tasks'
+                : pathname.startsWith('/scraping/config')
+                  ? '/scraping/config'
+                  : pathname.startsWith('/content/movies')
+                    ? '/content/movies'
+                    : pathname.startsWith('/content/actresses')
+                      ? '/content/actresses'
+                      : pathname
   const selectedKeys = useMemo(() => [selectedKey === '/' ? '/' : selectedKey], [selectedKey])
   const openKeys = useMemo(() => {
     const keys: string[] = []
+    if (pathname.startsWith('/sehuatang')) keys.push('sehuatang')
     if (pathname.startsWith('/crawler')) keys.push('crawler')
     if (pathname.startsWith('/storage')) keys.push('storage')
     if (pathname.startsWith('/scraping')) keys.push('scraping')
@@ -164,11 +173,9 @@ export function SideMenu({ collapsed }: SideMenuProps) {
       width={232}
       collapsedWidth={80}
       collapsible={false}
-      className={[
-        styles.sider,
-        darkMode ? styles.dark : '',
-        collapsed ? styles.collapsed : '',
-      ].filter(Boolean).join(' ')}
+      className={[styles.sider, darkMode ? styles.dark : '', collapsed ? styles.collapsed : '']
+        .filter(Boolean)
+        .join(' ')}
     >
       <div className={styles.logo}>
         <span className={styles.logoMark}>MF</span>

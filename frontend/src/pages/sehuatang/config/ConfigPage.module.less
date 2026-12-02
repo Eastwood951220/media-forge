@@ -1,0 +1,23 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  min-width: 0;
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  h3 {
+    margin: 0 0 8px;
+  }
+}
+@media (max-width: 640px) {
+  .page {
+    padding: 12px;
+    gap: 14px;
+  }
+}
