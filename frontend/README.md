@@ -262,7 +262,9 @@ Jellyfin API Key support this. Agent tokens stored only as hashes cannot be reco
 
 ## 色花堂模块
 
-独立侧栏「色花堂 → 配置」，路由 `/sehuatang/config`（`/sehuatang` 重定向）。
+独立侧栏「色花堂 → 配置 / 操作历史」，路由 `/sehuatang/config`（`/sehuatang` 重定向）。
 页面位于 `src/pages/sehuatang/config/`，接口位于 `src/api/sehuatang/accounts.ts`。
 配置页管理账号密码/安全问题或 Cookie、随机签到与多板块首页随机回帖；运行记录使用账号记录抽屉。
 后端须配置 `FORUM_CREDENTIAL_KEY`；未配置时仅展示提示，不启用任务。真实站点写入尚需验收，结果不明不会重发。
+
+每日操作历史路由 `/sehuatang/history`，页面在 `src/pages/sehuatang/history/`，支持日期/账号/动作/结果筛选，保留已删除账号的脱敏历史。每周休息1–2天的稳定计划在后端保存；休息日不执行签到回帖，并记录「休息日跳过」。

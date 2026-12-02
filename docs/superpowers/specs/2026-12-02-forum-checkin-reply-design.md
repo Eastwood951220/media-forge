@@ -63,7 +63,7 @@
 
 论坛适配代码只实现本站，提供登录/检测会话、签到状态/提交、读取板块首页、检查帖子/提交回复/核实结果等方法。不把签到或回帖塞入 CrawlRun 和电影入库流程。
 
-新增 `frontend/src/pages/sehuatang/`，沿用现有路由、API、TanStack Query、CSS modules 约定。侧边栏新增独立「色花堂」分组，首版仅有「配置」子菜单 `/sehuatang/config`；`/sehuatang` 重定向至配置。配置页负责账号、签到及回帖规则，运行记录以账号记录抽屉查看，不增加独立日志菜单或仪表盘。目录采用 `frontend/src/pages/sehuatang/config/`，为以后实际新增功能保留模块边界，但本次不创建占位页面或通用插件系统。更新路由标签及 frontend/README.md。
+新增 `frontend/src/pages/sehuatang/`，沿用现有路由、API、TanStack Query、CSS modules 约定。侧边栏新增独立「色花堂」分组，包含「配置」子菜单 `/sehuatang/config` 和用户追加的「操作历史」子菜单 `/sehuatang/history`；`/sehuatang` 重定向至配置。配置页负责账号、签到及回帖规则，运行记录以账号记录抽屉查看，提供独立每日操作历史页面，不增加仪表盘。目录采用 `frontend/src/pages/sehuatang/config/`，为以后实际新增功能保留模块边界，但本次不创建占位页面或通用插件系统。更新路由标签及 frontend/README.md。
 
 页面包含：
 - 账号列表：名称、登录方式、启用状态、会话状态、下次签到/回帖时间、最近结果。
@@ -194,3 +194,12 @@ test-session 在账号模式可正常登录并更新会话；不得把访问成�
 不改变上述行为的前提下，实施者可决定具体文件拆分、表字段类型、查询索引、锁采用事务行锁还是 advisory lock、轮询周期、API schema 命名、UI 表单布局、HTTP 客户端与 Playwright 包装方式。锁方案必须支持跨进程互斥与崩溃恢复，不得仅靠 APScheduler max_instances。
 
 本文确认后再编写分步实施计划；遵循仓库要求在当前 checkout 工作，不使用 worktree，按功能提交且仅暂存预期文件。
+
+
+## 14. 用户追加：每日操作历史与每周随机休息
+
+- 独立「色花堂 → 操作历史」页面 `/sehuatang/history`，默认查看北京时间当天；按日期、账号、动作、结果筛选，分页展示计划/开始/提交/确认时间、账号、板块/帖子、语句和结果。读取 `/api/sehuatang/actions` 仅依赖 owner_id，不要求账号仍存在或加密密钥可用，删除账号后的脱敏记录仍可查看。
+- 每个账号每周随机休息 1–2 天，休息日不签到、不回帖。周以北京时间周一到周日计算，选择的数量和日期保存在 SehuatangWeeklyPlan，唯一 `(account_id, week_start)`，重启/配置更新不重新抽取。
+- 中途首次启用仅从本周剩余日期选休息日，若今天已经实际操作则不将今天改为休息日。剩余不足时减少并记录原因，不追溯伪造过去的休息记录。
+- 配置页展示本周休息日期；休息日生成一条 kind=rest/status=skipped 的历史说明，不发送站点请求。恢复、配置修改与手动签到均不能绕过休息日。
+- 新增表和 started_at 字段直接纳入尚未部署的新迁移 `20261202_0001`；不改动既有生产迁移。

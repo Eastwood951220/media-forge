@@ -476,7 +476,7 @@ Agent 领取超时（`AGENT_CLAIM_TIMEOUT_SECONDS`，默认 10 秒）与执行�
 
 ## 色花堂模块
 
-侧栏 **色花堂 → 配置**（`/sehuatang/config`），站点入口为 `https://www.sehuatang.org/index.php`。
+侧栏 **色花堂 → 配置 / 操作历史**（`/sehuatang/config`），站点入口为 `https://www.sehuatang.org/index.php`。
 支持账号密码与安全问题（驾驶执照问题 ID 为 7）或浏览器 Cookie JSON，凭据不会回显。
 可分别设置签到、回帖时间范围；多板块合并后仅从各板块第一页随机选帖，每天合计 1–5 条，使用自定义随机语句。
 默认不启用账号任务，回帖默认关闭；重启不会重新抽取整天计划，结果不明不重发。
@@ -505,6 +505,8 @@ Agent 领取超时（`AGENT_CLAIM_TIMEOUT_SECONDS`，默认 10 秒）与执行�
 - 如果 VPN/代理使用 `198.18.0.0/15` 等 Fake-IP，后端会拒绝连接；应为该站点配置真实公网 DNS 解析，不能以关闭校验解决。
   当前传输使用受校验的直连，不读取环境 HTTP(S)_PROXY；需要代理的部署尚未实现代理适配。
 - 浏览器辅助复用现有 Playwright Chromium；本地环境缺失时运行 `python -m playwright install chromium`，Dockerfile 已包含安装步骤。
-- 论坛四张表不在现有 `.mfbackup` 业务归档中；请使用完整 PostgreSQL 备份，并单独安全备份 `FORUM_CREDENTIAL_KEY`。本次不扩大现有业务备份格式。
+- 论坛五张表不在现有 `.mfbackup` 业务归档中；请使用完整 PostgreSQL 备份，并单独安全备份 `FORUM_CREDENTIAL_KEY`。本次不扩大现有业务备份格式。
 - 回退时先暂停账号/移除密钥并重启，再回到原代码版本。新增表可保留，不影响旧代码；不要直接 downgrade 删除已有计划和历史。
 - 验证记录及已知缺项见 `docs/verification/2026-12-02-sehuatang-automation.md`。
+
+每日操作历史位于 `/sehuatang/history`，默认当天，支持账号/日期/动作/结果筛选，保留删除账号后的脱敏记录。每个账号每周随机休息1–2天（北京时间周一至周日），保存周计划，休息日不签到、不回帖。首次中途启用从剩余日期选取，不追溯修改已经执行的日期。
