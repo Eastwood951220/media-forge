@@ -42,3 +42,5 @@ __all__ = [
     "JellyfinSyncState",
     "MediaLinkageJob",
 ]
+
+from backend.app.models.sehuatang import SehuatangAccount, SehuatangDailyPlan, SehuatangAction, SehuatangAccountLease
