@@ -17,12 +17,22 @@ class SehuatangSite:
     def __init__(self, base_url: str, transport=None):
         self.base_url = AccountCreate.valid_base(base_url)
         self.transport = transport
+        self.before_submit = lambda: True
 
     def request(self, session, method, path, **kwargs):
         url = urljoin(self.base_url + "/", path)
         cookies = httpx.Cookies()
         host = httpx.URL(self.base_url).host
         for c in session.cookies:
+            import time
+
+            expiry = c.get("expirationDate", c.get("expires"))
+            if (
+                expiry is not None
+                and float(expiry) > 0
+                and float(expiry) <= time.time()
+            ):
+                continue
             domain = str(c.get("domain", "")).lstrip(".")
             if host != domain and not host.endswith("." + domain):
                 continue
@@ -30,7 +40,8 @@ class SehuatangSite:
                 c["name"], c["value"], domain=c["domain"], path=c.get("path", "/")
             )
         with httpx.Client(
-            transport=self.transport or PinnedTransport(),
+            transport=self.transport
+            or PinnedTransport(before_write=self.before_submit),
             cookies=cookies,
             headers={"User-Agent": session.user_agent, "Referer": self.base_url + "/"},
             timeout=15,
@@ -50,7 +61,12 @@ class SehuatangSite:
             raise ValueError("站点重定向次数过多")
 
     def test_session(self, session):
-        state = parse_login_state(self.request(session, "GET", "/index.php").text)
+        text = self.request(session, "GET", "/index.php").text
+        state = parse_login_state(text)
+        if state == "authenticated":
+            from .parsers import parse_user_id
+
+            session.user_id = parse_user_id(text)
         return OperationResult(
             "succeeded" if state == "authenticated" else "needs_attention",
             (
@@ -132,6 +148,10 @@ class SehuatangSite:
         if not fields.get("formhash"):
             return OperationResult("not_submitted", "缺少签到凭据")
         try:
+            if not self.before_submit():
+                return OperationResult(
+                    "not_submitted", "执行窗口结束或账号锁失效，未提交"
+                )
             self.request(session, "POST", action, data=fields)
             return self.verify(session, "signin")
         except Exception:
@@ -151,7 +171,12 @@ class SehuatangSite:
         token = soup.select_one('input[name="formhash"]')
         if not token or not soup.select_one("#fastpostsubmit"):
             return OperationResult("not_submitted", "帖子不可回复")
+        pid = None
         try:
+            if not self.before_submit():
+                return OperationResult(
+                    "not_submitted", "执行窗口结束或账号锁失效，未提交"
+                )
             r = self.request(
                 session,
                 "POST",
@@ -163,15 +188,27 @@ class SehuatangSite:
                     "subject": "",
                 },
             )
-            # Do not infer success from HTTP or UI text; an attributable post id is required.
-            import re
-
-            pid = re.search(r"pid=(\d+)", r.text)
-            if pid:
-                return self.verify(session, "reply", topic.tid, message, pid[1])
-            return OperationResult("unknown", "已提交，未取得可核实的回帖标识")
+            # Only a structured acknowledgement tied to this user and thread supplies a locator.
+            try:
+                receipt = r.json()
+            except ValueError:
+                receipt = {}
+            if (
+                receipt.get("code") == "post_reply_succeed"
+                and str(receipt.get("tid")) == topic.tid
+                and session.user_id
+                and str(receipt.get("uid")) == session.user_id
+                and str(receipt.get("pid", "")).isdecimal()
+            ):
+                pid = str(receipt["pid"])
+                result = self.verify(session, "reply", topic.tid, message, pid)
+                result.remote_post_id = pid
+                return result
+            return OperationResult("unknown", "已提交，未取得可信的本次回帖标识")
         except Exception:
-            return OperationResult("unknown", "提交结果不明确，请只读核实，勿重复发布")
+            return OperationResult(
+                "unknown", "提交结果不明确，请只读核实，勿重复发布", pid
+            )
 
     def verify(self, session, kind, tid=None, message=None, remote_post_id=None):
         if kind == "signin":
@@ -192,9 +229,23 @@ class SehuatangSite:
         url = f"/forum.php?mod=viewthread&tid={tid}&pid={remote_post_id}&page=1"
         soup = BeautifulSoup(self.request(session, "GET", url).text, "html.parser")
         post = soup.select_one("#postmessage_" + remote_post_id)
-        # A server-issued pid plus matching content establishes this submitted response.
-        if post and post.get_text(strip=True) == (message or "").strip():
+        from urllib.parse import parse_qs, urlsplit
+
+        container = soup.select_one("#post_" + remote_post_id)
+        authors = container.select(".authi a[href]") if container else []
+        author_matches = any(
+            str(parse_qs(urlsplit(a.get("href", "")).query).get("uid", [""])[0])
+            == session.user_id
+            or ("space-uid-" + str(session.user_id) + ".html") in a.get("href", "")
+            for a in authors
+        )
+        if (
+            session.user_id
+            and author_matches
+            and post
+            and post.get_text(strip=True) == (message or "").strip()
+        ):
             return OperationResult(
-                "succeeded", "回帖已核实", remote_post_id, self.base_url + url
+                "succeeded", "回帖作者及内容已核实", remote_post_id, self.base_url + url
             )
         return OperationResult("unknown", "未确认本次回帖")

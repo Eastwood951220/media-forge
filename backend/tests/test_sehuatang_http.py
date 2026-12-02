@@ -84,3 +84,58 @@ def test_verified_plain_signin_form_and_post_readback(monkeypatch):
     )
     assert result.state in ("succeeded", "already_done") and len(submitted) == 1
     assert b"formhash=test-token" in submitted[0]
+
+
+def test_unattributed_pid_never_counts_as_success(monkeypatch):
+    from backend.app.modules.sehuatang.types import Topic
+
+    monkeypatch.setenv("SEHUATANG_WRITES_VERIFIED", "1")
+
+    def handler(req):
+        if req.method == "POST":
+            return httpx.Response(200, text="error: see pid=123")
+        return httpx.Response(
+            200,
+            text='<a href="member.php?action=logout">退出</a><input name="formhash" value="token"><button id="fastpostsubmit"></button><td id="postmessage_123">same text</td>',
+        )
+
+    site = SehuatangSite(BASE, httpx.MockTransport(handler))
+    result = site.reply(
+        SessionData([], "test"),
+        Topic("2", "103", BASE + "/forum.php?tid=2", "x"),
+        "same text",
+    )
+    assert result.state == "unknown"
+
+
+def test_trusted_reply_locator_survives_readback_failure(monkeypatch):
+    monkeypatch.setenv("SEHUATANG_WRITES_VERIFIED", "1")
+    from backend.app.modules.sehuatang.types import Topic
+
+    posted = []
+
+    def handler(req):
+        if req.method == "POST":
+            posted.append(True)
+            return httpx.Response(
+                200,
+                json={
+                    "code": "post_reply_succeed",
+                    "tid": "2",
+                    "pid": "123",
+                    "uid": "42",
+                },
+            )
+        if posted:
+            raise OSError("read failed")
+        return httpx.Response(
+            200,
+            text='<a href="member.php?action=logout">退出</a><input name="formhash" value="token"><button id="fastpostsubmit"></button>',
+        )
+
+    session = SessionData([], "test")
+    session.user_id = "42"
+    result = SehuatangSite(BASE, httpx.MockTransport(handler)).reply(
+        session, Topic("2", "103", BASE + "/forum.php?tid=2", "x"), "sample"
+    )
+    assert result.state == "unknown" and result.remote_post_id == "123"

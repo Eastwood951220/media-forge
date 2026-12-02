@@ -214,6 +214,11 @@ export default function AccountFormDrawer({ open, account, onClose, onSaved }: P
         <Form.Item name="enabled" label="启用账号自动任务" valuePropName="checked">
           <Switch />
         </Form.Item>
+        <Alert
+          type="info"
+          showIcon
+          title="每周随机休息 1–2 天，休息日不签到、不回帖；周计划保存后不会因重启重新抽取。"
+        />
         <Divider>每日签到</Divider>
         <Form.Item name="signin_enabled" label="自动签到" valuePropName="checked">
           <Switch />

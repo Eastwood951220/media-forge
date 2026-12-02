@@ -11,7 +11,8 @@ import {
 } from '@/api/sehuatang/accounts'
 import { useSehuatangAccounts } from './hooks/useSehuatangAccounts'
 import AccountFormDrawer from './components/AccountFormDrawer'
-import ActionHistoryDrawer, { showTime } from './components/ActionHistoryDrawer'
+import ActionHistoryDrawer from './components/ActionHistoryDrawer'
+import { showTime } from '../shared/historyDisplay'
 import styles from './ConfigPage.module.less'
 export default function ConfigPage() {
   const query = useSehuatangAccounts()
@@ -119,6 +120,11 @@ export default function ConfigPage() {
                         ? '需要人工处理'
                         : '登录待检测'}
                   </Typography.Text>
+                  {r.weekly_rest_days?.length ? (
+                    <Typography.Text type="secondary">
+                      本周休息：{r.weekly_rest_days.join('、')}
+                    </Typography.Text>
+                  ) : null}
                   {r.pause_reason && (
                     <Typography.Text type="warning">{r.pause_reason}</Typography.Text>
                   )}

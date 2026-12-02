@@ -44,3 +44,6 @@ __all__ = [
 ]
 
 from backend.app.models.sehuatang import SehuatangAccount, SehuatangDailyPlan, SehuatangAction, SehuatangAccountLease
+from backend.app.models.sehuatang import SehuatangWeeklyPlan
+
+__all__ += ["SehuatangAccount", "SehuatangDailyPlan", "SehuatangAction", "SehuatangAccountLease", "SehuatangWeeklyPlan"]

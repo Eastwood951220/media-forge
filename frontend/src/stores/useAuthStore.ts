@@ -9,7 +9,10 @@ type UserInfo = {
   avatar?: string
 }
 
+let sessionScopeCounter = 0
+
 type AuthState = {
+  sessionScope: string
   token: string
   userInfo: UserInfo | null
   isAuthenticated: boolean
@@ -26,6 +29,7 @@ export const useAuthStore = create<AuthState>()(
   devtools(
     persist(
       (set) => ({
+        sessionScope: String(sessionScopeCounter),
         token: cookieToken(),
         userInfo: null,
         isAuthenticated: Boolean(cookieToken()),
@@ -33,6 +37,7 @@ export const useAuthStore = create<AuthState>()(
         setLoginState: (token, userInfo) => {
           setToken(token)
           set({
+            sessionScope: String(++sessionScopeCounter),
             token,
             userInfo: userInfo ?? null,
             isAuthenticated: true,
@@ -42,6 +47,7 @@ export const useAuthStore = create<AuthState>()(
         logout: () => {
           removeToken()
           set({
+            sessionScope: String(++sessionScopeCounter),
             token: '',
             userInfo: null,
             isAuthenticated: false,
@@ -50,10 +56,12 @@ export const useAuthStore = create<AuthState>()(
 
         syncFromCookie: () => {
           const token = cookieToken()
-          set({
+          set((state) => ({
+            sessionScope:
+              state.token === token ? state.sessionScope : String(++sessionScopeCounter),
             token,
             isAuthenticated: Boolean(token),
-          })
+          }))
         },
       }),
       {

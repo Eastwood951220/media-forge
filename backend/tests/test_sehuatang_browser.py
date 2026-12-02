@@ -40,3 +40,25 @@ def test_missing_password_fails_before_browser_launch():
         BrowserSessionProvider().login(
             AccountAuth("password"), "https://www.sehuatang.org"
         )
+
+
+def test_browser_transport_never_follows_credential_redirect():
+    import httpx
+    from backend.app.modules.sehuatang.adapters.browser import fetch_browser_resource
+
+    seen = []
+
+    def handler(req):
+        seen.append(str(req.url))
+        return httpx.Response(307, headers={"location": "https://evil.test/"})
+
+    with pytest.raises(ValueError):
+        fetch_browser_resource(
+            "https://www.sehuatang.org/member.php",
+            "POST",
+            {},
+            b"password=fake",
+            "https://www.sehuatang.org",
+            httpx.MockTransport(handler),
+        )
+    assert seen == ["https://www.sehuatang.org/member.php"]

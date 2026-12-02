@@ -106,6 +106,16 @@ class AccountCreate(BaseModel):
             raise ValueError("开始时间必须早于结束时间，暂不支持跨日窗口")
         if self.reply_enabled and (not self.board_ids or not self.reply_messages):
             raise ValueError("请配置板块和回复语句")
+        if self.cookies:
+            host = urlsplit(self.base_url).hostname
+            if any(
+                not (
+                    host == str(c["domain"]).lstrip(".")
+                    or host.endswith("." + str(c["domain"]).lstrip("."))
+                )
+                for c in self.cookies
+            ):
+                raise ValueError("Cookie 域名与所选站点不匹配")
         return self
 
 

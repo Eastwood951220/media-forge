@@ -1,0 +1,36 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  min-width: 0;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  h3 {
+    margin: 0 0 8px;
+  }
+}
+.filters {
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.select {
+  min-width: 130px;
+}
+.accountSelect,
+.statusSelect {
+  min-width: 210px;
+}
+@media (max-width: 640px) {
+  .page {
+    padding: 12px;
+  }
+  .filters {
+    flex-direction: column;
+  }
+}

@@ -1,26 +1,11 @@
+import { useAuthStore } from '@/stores/useAuthStore'
 import { useKeepAliveContext } from 'keepalive-for-react'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Drawer, Select, Space, Table, Tag } from 'antd'
 import { fetchActions, verifyAction, type AccountResponse } from '@/api/sehuatang/accounts'
 import { queryKeys } from '@/api/queryKeys'
-export const statusLabels: Record<string, string> = {
-  pending: '待执行',
-  running: '执行中',
-  succeeded: '已核实成功',
-  already_done: '今日已完成',
-  skipped: '已跳过',
-  failed: '失败',
-  needs_attention: '需要人工处理',
-  unknown: '结果不明，禁止重发',
-  cancelled: '已取消',
-}
-export const showTime = (value?: string) =>
-  value
-    ? new Date(
-        value.endsWith('Z') || /[+-]\d\d:\d\d$/.test(value) ? value : value + 'Z',
-      ).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
-    : '—'
+import { statusLabels, showTime } from '../../shared/historyDisplay'
 export default function ActionHistoryDrawer({
   account,
   onClose,
@@ -28,6 +13,7 @@ export default function ActionHistoryDrawer({
   account?: AccountResponse
   onClose: () => void
 }) {
+  const scope = useAuthStore((state) => state.sessionScope)
   const { active, _cacheKey } = useKeepAliveContext()
   const visible = active || !_cacheKey
   const [page, setPage] = useState(1)
@@ -37,7 +23,7 @@ export default function ActionHistoryDrawer({
   const client = useQueryClient()
   const filters = { page, size: 20, status }
   const query = useQuery({
-    queryKey: queryKeys.sehuatang.actions(account?.id ?? '', filters),
+    queryKey: queryKeys.sehuatang.actions(account?.id ?? '', filters, scope),
     queryFn: () => fetchActions(account!.id, filters),
     enabled: Boolean(account) && visible,
     refetchInterval: account && visible ? 15000 : false,
@@ -99,7 +85,7 @@ export default function ActionHistoryDrawer({
           {
             title: '动作',
             dataIndex: 'kind',
-            render: (v) => (v === 'signin' ? '签到' : '回帖'),
+            render: (v) => (v === 'signin' ? '签到' : v === 'rest' ? '休息' : '回帖'),
           },
           {
             title: '结果',

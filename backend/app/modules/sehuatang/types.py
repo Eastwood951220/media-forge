@@ -17,6 +17,7 @@ class AccountAuth:
 class SessionData:
     cookies: list[dict]
     user_agent: str
+    user_id: str | None = None
 
 
 @dataclass

@@ -106,6 +106,9 @@ class SehuatangAction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     board_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
     tid: Mapped[str | None] = mapped_column(String(30), nullable=True)
     message_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     submitted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -125,3 +128,18 @@ class SehuatangAccountLease(Base):
     )
     token: Mapped[str] = mapped_column(String(100))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SehuatangWeeklyPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "sehuatang_weekly_plans"
+    __table_args__ = (
+        UniqueConstraint("account_id", "week_start", name="uq_sehuatang_account_week"),
+    )
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sehuatang_accounts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    week_start: Mapped[date] = mapped_column(Date)
+    rest_days: Mapped[list] = mapped_column(CompatibleJSON, default=list)
+    planning_note: Mapped[str | None] = mapped_column(Text, nullable=True)

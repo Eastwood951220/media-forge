@@ -114,18 +114,24 @@ class AccountService:
         values.update(changes)
         # Validate before mutating ORM state so a rejected update cannot dirty the session.
         self._validate(values)
-        if any(
-            k in changes
-            for k in (
-                "password",
-                "answer",
-                "cookies",
-                "auth_mode",
-                "base_url",
-                "question_id",
-                "username",
-            )
-        ):
+        identity_keys = (
+            "password",
+            "answer",
+            "cookies",
+            "auth_mode",
+            "base_url",
+            "question_id",
+            "username",
+        )
+        previous = {
+            key: getattr(row, key)
+            for key in ("auth_mode", "base_url", "question_id", "username")
+        }
+        previous.update(self.cipher.decrypt(row.encrypted_credentials))
+        normalized = self._validate(values).model_dump()
+        if not normalized["question_id"]:
+            normalized["answer"] = None
+        if any(previous.get(key) != normalized.get(key) for key in identity_keys):
             row.encrypted_session = None
             row.session_status = "unknown"
         row.config_version += 1

@@ -35,9 +35,16 @@ export interface AccountResponse extends Omit<AccountCreate, 'password' | 'answe
   pause_reason?: string
   next_signin_at?: string
   next_reply_at?: string
+  weekly_rest_days?: string[]
   planning_note?: string
 }
 export interface ActionResponse {
+  account_id?: string | null
+  account_name_snapshot?: string
+  local_date?: string
+  started_at?: string
+  submitted_at?: string
+  confirmed_at?: string
   id: string
   kind: string
   status: string
@@ -58,7 +65,8 @@ export interface ActionPage {
 const BASE = '/api/sehuatang/accounts'
 export const fetchAccounts = () =>
   request.get<{ items: AccountResponse[]; credential_key_ready: boolean }>(BASE)
-export const createAccount = (body: AccountCreate) => request.post<AccountResponse>(BASE, body)
+export const createAccount = (body: AccountCreate) =>
+  request.post<AccountResponse>(BASE, body, { isRepeatSubmit: false })
 export const updateAccount = (id: string, body: AccountUpdate) =>
   request<AccountResponse>({
     url: `${BASE}/${id}`,
@@ -81,3 +89,6 @@ export const verifyAction = (id: string, actionId: string) =>
     undefined,
     { timeout: 60000 },
   )
+
+export const fetchDailyActions = (params: Record<string, unknown>) =>
+  request.get<ActionPage>('/api/sehuatang/actions', params)

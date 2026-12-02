@@ -8,9 +8,20 @@ from .repository import AccountLeaseStore, ActionRepository
 
 
 def load_session(account, cipher, site):
+    if account.auth_mode == "password" and not account.encrypted_session:
+        data = cipher.decrypt(account.encrypted_credentials)
+        return site.login(
+            AccountAuth(
+                "password",
+                account.username,
+                data.get("password"),
+                account.question_id,
+                data.get("answer"),
+            )
+        )
     if account.encrypted_session:
         data = cipher.decrypt(account.encrypted_session)
-        session = SessionData(data["cookies"], data["user_agent"])
+        session = SessionData(data["cookies"], data["user_agent"], data.get("user_id"))
     else:
         data = cipher.decrypt(account.encrypted_credentials)
         session = SessionData(
@@ -88,6 +99,12 @@ def execute_action(action_id, *, session_factory, site_factory, cipher, clock, r
             if action.status not in ("pending", "running"):
                 return
             now = clock()
+            from .planning_service import ensure_daily_plan
+
+            ensure_daily_plan(db, account, now, rng)
+            db.refresh(action)
+            if action.status not in ("pending", "running"):
+                return
             if (
                 action.status == "running"
                 and action.lease_expires_at
@@ -125,6 +142,7 @@ def execute_action(action_id, *, session_factory, site_factory, cipher, clock, r
                 )
                 db.commit()
                 return
+            action.started_at = action.started_at or now
             action.status = "running"
             action.lease_owner = token
             action.lease_expires_at = now + timedelta(seconds=120)
@@ -133,9 +151,23 @@ def execute_action(action_id, *, session_factory, site_factory, cipher, clock, r
             with Heartbeat(session_factory, account_id, token, clock) as heartbeat:
                 try:
                     site = site_factory(account.base_url)
+
+                    def submission_allowed():
+                        return (
+                            not heartbeat.lost.is_set()
+                            and clock() < utc(action.expires_at)
+                            and clock().astimezone(TZ).date() == action.local_date
+                            and AccountLeaseStore.valid(db, account_id, token, clock())
+                        )
+
+                    site.before_submit = submission_allowed
                     session = load_session(account, cipher, site)
                     account.encrypted_session = cipher.encrypt(
-                        {"cookies": session.cookies, "user_agent": session.user_agent}
+                        {
+                            "cookies": session.cookies,
+                            "user_agent": session.user_agent,
+                            "user_id": session.user_id,
+                        }
                     )
                     account.session_status = "authenticated"
                     db.commit()

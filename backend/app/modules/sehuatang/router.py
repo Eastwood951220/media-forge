@@ -11,6 +11,7 @@ from backend.app.models.sehuatang import (
     SehuatangAction,
     SehuatangDailyPlan,
     SehuatangAccountLease,
+    SehuatangWeeklyPlan,
 )
 from shared.schemas.common import success
 from .accounts import AccountService, serialize_account
@@ -88,6 +89,17 @@ def output(row, cipher=None, db=None):
             .order_by(SehuatangDailyPlan.local_date.desc())
         )
         data["planning_note"] = plan.planning_note if plan else None
+        from .planner import TZ
+
+        day = now().astimezone(TZ).date()
+        monday = day - timedelta(days=day.weekday())
+        weekly = db.scalar(
+            select(SehuatangWeeklyPlan).where(
+                SehuatangWeeklyPlan.account_id == row.id,
+                SehuatangWeeklyPlan.week_start == monday,
+            )
+        )
+        data["weekly_rest_days"] = weekly.rest_days if weekly else []
     return data
 
 
@@ -182,7 +194,14 @@ def signin(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
             )
         )
         if action is None:
-            raise HTTPException(409, "今日签到窗口已结束")
+            raise HTTPException(
+                409,
+                (
+                    "今日为每周随机休息日"
+                    if plan.planning_note and "休息" in plan.planning_note
+                    else "今日签到窗口已结束"
+                ),
+            )
         if action.status == "pending":
             action.scheduled_at = max(
                 now(),
@@ -261,6 +280,11 @@ def delete_account(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
                 SehuatangAccountLease.account_id == account_id
             )
         )
+        db.execute(
+            update(SehuatangWeeklyPlan)
+            .where(SehuatangWeeklyPlan.account_id == account_id)
+            .values(account_id=None)
+        )
         db.delete(row)
         db.commit()
     return success(data=None)
@@ -305,6 +329,7 @@ def actions(
         "status",
         "scheduled_at",
         "expires_at",
+        "started_at",
         "submitted_at",
         "confirmed_at",
         "tid",
@@ -334,6 +359,18 @@ def verify(
         raise HTTPException(404, "动作不存在")
     if action.status not in ("unknown", "needs_attention"):
         raise HTTPException(409, "仅核实结果不明的动作")
+    if (
+        action.kind == "signin"
+        and action.local_date
+        != now().astimezone(__import__("zoneinfo").ZoneInfo("Asia/Shanghai")).date()
+    ):
+        return success(
+            data=asdict(
+                OperationResult(
+                    "unknown", "历史日期缺少可验证证据，不能用今日签到状态代替"
+                )
+            )
+        )
     with locked(db, account_id) as token:
         try:
             site = SehuatangSite(row.base_url)
@@ -349,3 +386,67 @@ def verify(
         except Exception:
             result = OperationResult("unknown", "只读核实失败，未重复提交")
     return success(data=asdict(result))
+
+
+@router.get("/actions")
+def daily_actions(
+    db: DbSession,
+    user: CurrentUser,
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+    account_id: uuid.UUID | None = None,
+    kind: str | None = None,
+    status: str | None = None,
+    local_date: str | None = None,
+):
+    from datetime import date
+    from .planner import TZ
+
+    try:
+        day = (
+            date.fromisoformat(local_date)
+            if local_date
+            else now().astimezone(TZ).date()
+        )
+    except ValueError:
+        raise HTTPException(422, "日期格式应为 YYYY-MM-DD") from None
+    q = select(SehuatangAction).where(
+        SehuatangAction.owner_id == user.id, SehuatangAction.local_date == day
+    )
+    if account_id:
+        q = q.where(SehuatangAction.account_id == account_id)
+    if kind:
+        q = q.where(SehuatangAction.kind == kind)
+    if status:
+        q = q.where(SehuatangAction.status == status)
+    total = db.scalar(select(func.count()).select_from(q.subquery()))
+    rows = db.scalars(
+        q.order_by(SehuatangAction.scheduled_at.desc())
+        .offset((page - 1) * size)
+        .limit(size)
+    ).all()
+    fields = (
+        "id",
+        "account_id",
+        "account_name_snapshot",
+        "local_date",
+        "kind",
+        "status",
+        "scheduled_at",
+        "started_at",
+        "submitted_at",
+        "confirmed_at",
+        "tid",
+        "board_id",
+        "message_snapshot",
+        "remote_url",
+        "safe_message",
+    )
+    return success(
+        data={
+            "items": [{f: getattr(r, f) for f in fields} for r in rows],
+            "total": total,
+            "page": page,
+            "size": size,
+        }
+    )

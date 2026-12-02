@@ -32,22 +32,83 @@ class BrowserSessionProvider:
             raise ValueError("缺少登录凭据")
         from playwright.sync_api import sync_playwright
 
-        host = urlsplit(validate_target(base_url, base_url)).hostname
-        ip = public_addresses(host)[0]
+        validate_target(base_url, base_url)
         with sync_playwright() as p:
-            browser = p.chromium.launch(
-                headless=True, args=[f"--host-resolver-rules=MAP {host} {ip}"]
-            )
+            browser = p.chromium.launch(headless=True)
             try:
-                context = browser.new_context()
+                context = browser.new_context(service_workers="block")
 
                 def guarded(route):
                     try:
-                        validate_target(route.request.url, base_url)
-                    except ValueError:
+                        request = route.request
+                        response = fetch_browser_resource(
+                            request.url,
+                            request.method,
+                            request.all_headers(),
+                            request.post_data_buffer,
+                            base_url,
+                        )
+                        # Set-Cookie headers may repeat; apply each without logging or flattening them.
+                        from http.cookies import SimpleCookie
+                        import time
+
+                        for header in response.headers.get_list("set-cookie"):
+                            parsed = SimpleCookie()
+                            parsed.load(header)
+                            for name, m in parsed.items():
+                                host = urlsplit(base_url).hostname
+                                domain = m["domain"] or host
+                                if not (
+                                    host == domain.lstrip(".")
+                                    or host.endswith("." + domain.lstrip("."))
+                                ):
+                                    continue
+                                cookie = {
+                                    "name": name,
+                                    "value": m.value,
+                                    "domain": domain,
+                                    "path": m["path"] or "/",
+                                    "secure": bool(m["secure"]),
+                                    "httpOnly": bool(m["httponly"]),
+                                }
+                                same_site = m["samesite"].capitalize()
+                                if same_site in ("Lax", "Strict", "None"):
+                                    cookie["sameSite"] = same_site
+                                if m["expires"]:
+                                    from email.utils import parsedate_to_datetime
+
+                                    try:
+                                        cookie["expires"] = parsedate_to_datetime(
+                                            m["expires"]
+                                        ).timestamp()
+                                    except (ValueError, TypeError):
+                                        continue
+                                if m["max-age"]:
+                                    try:
+                                        cookie["expires"] = max(
+                                            1, time.time() + int(m["max-age"])
+                                        )
+                                    except ValueError:
+                                        continue
+                                context.add_cookies([cookie])
+                        headers = {
+                            k: v
+                            for k, v in response.headers.items()
+                            if k.lower()
+                            not in (
+                                "set-cookie",
+                                "content-length",
+                                "content-encoding",
+                                "transfer-encoding",
+                            )
+                        }
+                        route.fulfill(
+                            status=response.status_code,
+                            headers=headers,
+                            body=response.content,
+                        )
+                    except Exception:
                         route.abort()
-                        return
-                    route.continue_()
 
                 context.route("**/*", guarded)
                 page = context.new_page()
@@ -92,7 +153,13 @@ class BrowserSessionProvider:
                 for c in cookies:
                     if c.get("expires", -1) > 0:
                         c["expirationDate"] = c["expires"]
-                return SessionData(cookies, page.evaluate("navigator.userAgent"))
+                from .parsers import parse_user_id
+
+                return SessionData(
+                    cookies,
+                    page.evaluate("navigator.userAgent"),
+                    parse_user_id(page.content()),
+                )
             finally:
                 browser.close()
 
@@ -106,3 +173,29 @@ class BrowserSessionProvider:
         return OperationResult(
             "needs_attention", "动态写入流程尚未完成站点验收，请人工处理"
         )
+
+
+def fetch_browser_resource(url, method, headers, data, base_url, transport=None):
+    """Intercept every browser request at a controlled, no-auto-redirect TLS exit."""
+    import httpx
+    from .http_client import PinnedTransport
+    from urllib.parse import urljoin
+
+    with httpx.Client(
+        transport=transport or PinnedTransport(),
+        follow_redirects=False,
+        trust_env=False,
+        timeout=15,
+    ) as client:
+        for _ in range(5):
+            validate_target(url, base_url)
+            response = client.request(method, url, headers=headers, content=data)
+            if response.status_code not in (301, 302, 303, 307, 308):
+                return response
+            destination = urljoin(url, response.headers.get("location", ""))
+            validate_target(destination, base_url)
+            # Never replay a credential-bearing request, even on a same-site redirect.
+            if method not in ("GET", "HEAD"):
+                raise ValueError("拒绝登录请求重定向重放")
+            url = destination
+        raise ValueError("站点重定向次数过多")

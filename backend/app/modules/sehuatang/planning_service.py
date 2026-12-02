@@ -6,7 +6,11 @@ from .planner import build_daily_slots, TZ
 
 
 def ensure_daily_plan(db, account, now, rng):
+    from .weekly import ensure_weekly_plan, apply_rest_day
+
     day = now.astimezone(TZ).date()
+    weekly = ensure_weekly_plan(db, account, now, rng) if account.enabled else None
+    resting = weekly is not None and day.isoformat() in weekly.rest_days
     plan = db.scalar(
         select(SehuatangDailyPlan).where(
             SehuatangDailyPlan.account_id == account.id,
@@ -14,6 +18,10 @@ def ensure_daily_plan(db, account, now, rng):
         )
     )
     if plan:
+        if resting:
+            return apply_rest_day(db, account, plan, now)
+        if plan.config_version != account.config_version:
+            return reconcile_remaining_plan(db, account, now, rng, plan=plan)
         return plan
     plan = SehuatangDailyPlan(
         account_id=account.id, local_date=day, config_version=account.config_version
@@ -29,6 +37,8 @@ def ensure_daily_plan(db, account, now, rng):
                 SehuatangDailyPlan.local_date == day,
             )
         )
+    if resting:
+        return apply_rest_day(db, account, plan, now)
     slots, note = build_daily_slots(account, now, rng)
     if not account.enabled or account.paused:
         slots = []
@@ -56,8 +66,23 @@ def _add(db, account, plan, slot):
     return action
 
 
-def reconcile_remaining_plan(db, account, now, rng):
-    plan = ensure_daily_plan(db, account, now, rng)
+def reconcile_remaining_plan(db, account, now, rng, *, plan=None):
+    if plan is None:
+        day = now.astimezone(TZ).date()
+        plan = db.scalar(
+            select(SehuatangDailyPlan).where(
+                SehuatangDailyPlan.account_id == account.id,
+                SehuatangDailyPlan.local_date == day,
+            )
+        )
+        if plan is None:
+            return ensure_daily_plan(db, account, now, rng)
+    from .weekly import ensure_weekly_plan, apply_rest_day
+
+    if account.enabled:
+        weekly = ensure_weekly_plan(db, account, now, rng)
+        if plan.local_date.isoformat() in weekly.rest_days:
+            return apply_rest_day(db, account, plan, now)
     rows = db.scalars(
         select(SehuatangAction).where(SehuatangAction.plan_id == plan.id)
     ).all()

@@ -51,7 +51,7 @@ def test_account_secrets_preserved_without_echo(
                 name="changed",
                 auth_mode="cookie",
                 cookies=[
-                    {"name": "auth", "value": "abc", "domain": "www.sehuatang.net"}
+                    {"name": "auth", "value": "abc", "domain": "www.sehuatang.org"}
                 ],
             ),
         )
@@ -78,7 +78,7 @@ def test_switching_mode_requires_credentials_and_clears_session(
         test_user.id,
         AccountCreate(
             name="test",
-            cookies=[{"name": "auth", "value": "abc", "domain": "www.sehuatang.net"}],
+            cookies=[{"name": "auth", "value": "abc", "domain": "www.sehuatang.org"}],
         ),
     )
     with pytest.raises(HTTPException):

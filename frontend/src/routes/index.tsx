@@ -1,3 +1,6 @@
+const SehuatangHistoryPage = lazyRouteComponent(
+  () => import('@/pages/sehuatang/history/HistoryPage'),
+)
 import {
   createRootRoute,
   createRoute,
@@ -245,6 +248,12 @@ const sehuatangIndexRoute = createRoute({
   },
 })
 
+const sehuatangHistoryRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: '/sehuatang/history',
+  component: SehuatangHistoryPage,
+})
+
 const routeTree = rootRoute.addChildren([
   initRoute,
   loginRoute,
@@ -252,6 +261,7 @@ const routeTree = rootRoute.addChildren([
     indexRoute,
     sehuatangIndexRoute,
     sehuatangConfigRoute,
+    sehuatangHistoryRoute,
     crawlerIndexRoute,
     crawlerTasksRoute,
     crawlerConfigRoute,

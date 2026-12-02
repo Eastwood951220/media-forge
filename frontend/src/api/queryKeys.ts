@@ -1,8 +1,10 @@
 export const queryKeys = {
   sehuatang: {
-    accounts: () => ['sehuatang', 'accounts'] as const,
-    actions: (id: string, filters: Record<string, unknown>) =>
-      ['sehuatang', id, 'actions', filters] as const,
+    history: (filters: Record<string, unknown>, scope: string = 'initial') =>
+      ['sehuatang', scope, 'history', filters] as const,
+    accounts: (scope: string = 'initial') => ['sehuatang', scope, 'accounts'] as const,
+    actions: (id: string, filters: Record<string, unknown>, scope: string = 'initial') =>
+      ['sehuatang', scope, id, 'actions', filters] as const,
     status: (id: string) => ['sehuatang', id, 'status'] as const,
   },
   dashboard: {

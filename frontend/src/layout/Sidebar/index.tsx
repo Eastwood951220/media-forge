@@ -26,7 +26,10 @@ const menuItems: MenuProps['items'] = [
     key: 'sehuatang',
     icon: <ClockCircleOutlined />,
     label: '色花堂',
-    children: [{ key: '/sehuatang/config', icon: <SettingOutlined />, label: '配置' }],
+    children: [
+      { key: '/sehuatang/config', icon: <SettingOutlined />, label: '配置' },
+      { key: '/sehuatang/history', icon: <HistoryOutlined />, label: '操作历史' },
+    ],
   },
   {
     key: '/',

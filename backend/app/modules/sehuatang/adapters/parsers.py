@@ -53,3 +53,13 @@ def parse_topics(html: str, fid: str, base_url: str) -> list[Topic]:
         if tid.isdecimal() and int(tid) > 0:
             found[tid] = Topic(tid, fid, url, link.get_text(strip=True))
     return list(found.values())
+
+
+def parse_user_id(html: str):
+    soup = BeautifulSoup(html, "html.parser")
+    for a in soup.select("#um a[href]"):
+        href = a.get("href", "")
+        m = re.search(r"(?:[?&]uid=|space-uid-)(\d+)", href)
+        if m:
+            return m[1]
+    return None

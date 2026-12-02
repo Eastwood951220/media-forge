@@ -99,16 +99,57 @@ class ActionRepository:
     @staticmethod
     def mark_submission_intent(db, action_id, token, now):
         row = db.get(SehuatangAction, action_id)
-        if not AccountLeaseStore.valid(db, row.account_id, token, now):
+        lease = db.scalar(
+            select(SehuatangAccountLease)
+            .where(
+                SehuatangAccountLease.account_id == row.account_id,
+                SehuatangAccountLease.token == token,
+                SehuatangAccountLease.expires_at > now,
+            )
+            .with_for_update()
+        )
+        if lease is None:
+            db.rollback()
             raise RuntimeError("lease_lost")
-        row.submitted_at = now
+        count = db.execute(
+            update(SehuatangAction)
+            .where(
+                SehuatangAction.id == action_id,
+                SehuatangAction.submitted_at.is_(None),
+                SehuatangAction.status == "running",
+                SehuatangAction.lease_owner == token,
+            )
+            .values(submitted_at=now)
+        ).rowcount
+        if count != 1:
+            db.rollback()
+            raise RuntimeError("already_submitted_or_lost")
         db.commit()
 
     @staticmethod
     def finish(db, action_id, token, result, now):
         row = db.get(SehuatangAction, action_id)
-        if not AccountLeaseStore.valid(db, row.account_id, token, now):
+        lease = db.scalar(
+            select(SehuatangAccountLease)
+            .where(
+                SehuatangAccountLease.account_id == row.account_id,
+                SehuatangAccountLease.token == token,
+                SehuatangAccountLease.expires_at > now,
+            )
+            .with_for_update()
+        )
+        if lease is None:
+            db.rollback()
             return False
+        from .planner import TZ
+
+        if (
+            row.kind == "signin"
+            and row.local_date != now.astimezone(TZ).date()
+            and result.state in ("succeeded", "already_done")
+        ):
+            result.state = "unknown"
+            result.reason = "跨日签到状态不能归属到原计划，请保留未确认"
         row.status = result.state if result.state != "not_submitted" else "skipped"
         row.safe_message = result.reason
         row.remote_post_id = result.remote_post_id or row.remote_post_id
