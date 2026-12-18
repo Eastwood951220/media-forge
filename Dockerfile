@@ -9,6 +9,7 @@ WORKDIR /build/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
 COPY frontend/ ./
+COPY shared/sehuatang_reply_messages.json /build/shared/sehuatang_reply_messages.json
 RUN pnpm run build
 
 FROM ${PYTHON_BASE_IMAGE} AS runtime

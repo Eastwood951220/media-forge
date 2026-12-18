@@ -63,3 +63,29 @@ def parse_user_id(html: str):
         if m:
             return m[1]
     return None
+
+
+def has_daily_visit_credit(html: str, day) -> bool:
+    """Only accept one credit-table row matching the requested Beijing date.
+
+    Discuz labels this reward generically as 积分规则; this is evidence of the
+    site's +1 rule, not proof that this particular request caused the reward.
+    """
+    from datetime import datetime
+
+    soup = BeautifulSoup(html, "html.parser")
+    for row in soup.select("tr"):
+        cells = row.find_all("td", recursive=False)
+        if len(cells) != 4:
+            continue
+        operation, amount, _, timestamp = [c.get_text(" ", strip=True) for c in cells]
+        if operation != "积分规则" or not re.fullmatch(r"金钱\s*\+\s*1", amount):
+            continue
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?", timestamp):
+            continue
+        try:
+            if datetime.fromisoformat(timestamp).date() == day:
+                return True
+        except ValueError:
+            continue
+    return False

@@ -19,7 +19,7 @@ def ensure_daily_plan(db, account, now, rng):
     )
     if plan:
         if resting:
-            return apply_rest_day(db, account, plan, now)
+            return apply_rest_day(db, account, plan, now, rng)
         if plan.config_version != account.config_version:
             return reconcile_remaining_plan(db, account, now, rng, plan=plan)
         return plan
@@ -38,7 +38,7 @@ def ensure_daily_plan(db, account, now, rng):
             )
         )
     if resting:
-        return apply_rest_day(db, account, plan, now)
+        return apply_rest_day(db, account, plan, now, rng)
     slots, note = build_daily_slots(account, now, rng)
     if not account.enabled or account.paused:
         slots = []
@@ -82,7 +82,7 @@ def reconcile_remaining_plan(db, account, now, rng, *, plan=None):
     if account.enabled:
         weekly = ensure_weekly_plan(db, account, now, rng)
         if plan.local_date.isoformat() in weekly.rest_days:
-            return apply_rest_day(db, account, plan, now)
+            return apply_rest_day(db, account, plan, now, rng)
     rows = db.scalars(
         select(SehuatangAction).where(SehuatangAction.plan_id == plan.id)
     ).all()

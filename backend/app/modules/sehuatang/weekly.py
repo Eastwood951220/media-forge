@@ -1,10 +1,11 @@
 """One stable weekly rest schedule per account; Monday to Sunday, Shanghai time."""
 
 from datetime import datetime, time, timedelta
+from copy import copy
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from backend.app.models.sehuatang import SehuatangWeeklyPlan, SehuatangAction
-from .planner import TZ, utc
+from .planner import TZ, utc, build_daily_slots
 
 
 def ensure_weekly_plan(db, account, now, rng):
@@ -59,14 +60,14 @@ def ensure_weekly_plan(db, account, now, rng):
     return plan
 
 
-def apply_rest_day(db, account, plan, now):
+def apply_rest_day(db, account, plan, now, rng):
     rows = db.scalars(
         select(SehuatangAction).where(SehuatangAction.plan_id == plan.id)
     ).all()
     for row in rows:
-        if row.status == "pending":
+        if row.status == "pending" and row.kind == "reply":
             row.status = "cancelled"
-            row.safe_message = "每周随机休息日，取消未执行操作"
+            row.safe_message = "每周随机休息日，取消未执行回帖"
     if not any(row.kind == "rest" for row in rows):
         midnight = datetime.combine(plan.local_date, time(), TZ)
         db.add(
@@ -81,10 +82,50 @@ def apply_rest_day(db, account, plan, now):
                 scheduled_at=midnight,
                 expires_at=midnight + timedelta(days=1),
                 status="skipped",
-                safe_message="每周随机休息日：不签到、不回帖",
+                safe_message="每周随机休息日：暂停回帖，每日访问照常",
             )
         )
-    plan.planning_note = "本周随机休息日，不签到或回帖"
+    # Preserve stable pending visits, but revive visits cancelled by the old
+    # all-actions rest policy. Completed/uncertain actions must never repeat.
+    visit = next((r for r in rows if r.kind == "signin"), None)
+    if (
+        visit
+        and visit.status == "pending"
+        and (
+            plan.config_version != account.config_version
+            or not account.enabled
+            or account.paused
+            or not account.signin_enabled
+        )
+    ):
+        visit.status = "cancelled"
+    may_plan = visit is None or (visit.status == "cancelled" and not visit.submitted_at)
+    if may_plan and account.enabled and not account.paused and account.signin_enabled:
+        config = copy(account)
+        config.reply_enabled = False
+        slots, _ = build_daily_slots(
+            config,
+            now,
+            rng,
+            blocked_times=[
+                r.confirmed_at or r.submitted_at or r.scheduled_at
+                for r in rows
+                if r.submitted_at
+                or r.status in ("running", "unknown", "succeeded", "already_done")
+            ],
+        )
+        if slots:
+            from .planning_service import _add
+
+            slot = slots[0]
+            if visit is None:
+                _add(db, account, plan, slot)
+            else:
+                visit.status = "pending"
+                visit.scheduled_at = slot.scheduled_at
+                visit.expires_at = slot.expires_at
+                visit.safe_message = None
+    plan.planning_note = "本周随机休息日，不回帖；每日访问照常"
     plan.planned_reply_count = 0
     plan.config_version = account.config_version
     db.commit()

@@ -60,7 +60,7 @@ export default function ConfigPage() {
       <div className={styles.header}>
         <div>
           <Typography.Title level={3}>色花堂配置</Typography.Title>
-          <Typography.Text type="secondary">统一配置本站账号、每日签到和随机回帖。</Typography.Text>
+          <Typography.Text type="secondary">统一配置本站账号、每日访问和随机回帖。</Typography.Text>
         </div>
         <Button
           icon={<ReloadOutlined />}
@@ -131,11 +131,11 @@ export default function ConfigPage() {
                         ? '需要人工处理'
                         : '待检测',
                 },
-                { key: 'signin', label: '下次签到', children: showTime(row?.next_signin_at) },
+                { key: 'signin', label: '下次访问', children: showTime(row?.next_signin_at) },
                 { key: 'reply', label: '下次回帖', children: showTime(row?.next_reply_at) },
                 {
                   key: 'rest',
-                  label: '本周休息',
+                  label: '本周回帖休息',
                   children: row?.weekly_rest_days?.join('、') || '启用后生成周计划',
                 },
               ]}
@@ -168,7 +168,7 @@ export default function ConfigPage() {
                   })
                 }
               >
-                签到
+                访问
               </Button>
               <Button
                 disabled={!row || busy}
@@ -183,7 +183,7 @@ export default function ConfigPage() {
           </Card>
           <Card title="执行规则">
             <Typography.Paragraph>
-              每周随机休息 1–2 天，休息日不签到、不回帖。周计划会保存，重启不重新抽取。
+              每日访问不休息；回帖每周随机休息 1–2 天，休息日不回帖。周计划会保存，重启不重新抽取。
             </Typography.Paragraph>
             <Typography.Paragraph type="secondary">
               仅取指定板块第一页；每次随机选帖和语句。结果不明不会自动重发，遇到人工验证会暂停。

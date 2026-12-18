@@ -63,27 +63,42 @@ def test_first_page_only_redirect_validation_and_unverified_writes(monkeypatch):
     assert normalize_board(BASE + "/forum.php?mod=forumdisplay&fid=103", BASE) == "103"
 
 
-def test_verified_plain_signin_form_and_post_readback(monkeypatch):
-    monkeypatch.setenv("SEHUATANG_WRITES_VERIFIED", "1")
-    submitted = []
+def test_daily_visit_uses_get_and_confirms_credit(monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    seen = []
+    today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
 
     def handler(request):
-        if request.method == "POST":
-            submitted.append(request.content)
-            return httpx.Response(200, text="ok")
+        seen.append((request.method, request.url.path))
         text = '<a href="member.php?action=logout">退出</a>'
-        text += (
-            '<a class="ddpc_sign_btn_grey">今日已签到</a>'
-            if submitted
-            else '<form id="signform" method="post" action="plugin.php?id=dd_sign:sign"><input name="formhash" value="test-token"><button name="signsubmit" value="yes">签到</button></form>'
-        )
+        if request.url.path == "/home.php":
+            text += f"<table><tr><td>积分规则</td><td>金钱 <span>+1</span></td><td></td><td>{today} 08:50</td></tr></table>"
         return httpx.Response(200, text=text)
 
+    monkeypatch.delenv("SEHUATANG_WRITES_VERIFIED", raising=False)
     result = SehuatangSite(BASE, transport=httpx.MockTransport(handler)).signin(
         SessionData([], "test")
     )
-    assert result.state in ("succeeded", "already_done") and len(submitted) == 1
-    assert b"formhash=test-token" in submitted[0]
+    assert result.state in ("succeeded", "already_done")
+    assert seen == [("GET", "/forum.php"), ("GET", "/home.php")]
+    assert "1" in result.reason
+
+
+@pytest.mark.parametrize(
+    "body,state",
+    [
+        ('<input name="password">', "needs_attention"),
+        ("<div>人机验证</div>", "needs_attention"),
+        ('<a href="member.php?action=logout">退出</a><table></table>', "unknown"),
+    ],
+)
+def test_daily_visit_never_assumes_credit(body, state):
+    site = SehuatangSite(
+        BASE, transport=httpx.MockTransport(lambda r: httpx.Response(200, text=body))
+    )
+    assert site.signin(SessionData([], "test")).state == state
 
 
 def test_unattributed_pid_never_counts_as_success(monkeypatch):
@@ -139,3 +154,27 @@ def test_trusted_reply_locator_survives_readback_failure(monkeypatch):
         session, Topic("2", "103", BASE + "/forum.php?tid=2", "x"), "sample"
     )
     assert result.state == "unknown" and result.remote_post_id == "123"
+
+
+def test_daily_visit_cross_midnight_stays_unknown(monkeypatch):
+    from datetime import datetime as RealDatetime
+    from backend.app.modules.sehuatang.adapters import site as module
+
+    times = iter(
+        [
+            RealDatetime.fromisoformat("2026-12-18T23:59:59+08:00"),
+            RealDatetime.fromisoformat("2026-12-19T00:00:01+08:00"),
+        ]
+    )
+
+    class Clock:
+        @staticmethod
+        def now(tz):
+            return next(times)
+
+    monkeypatch.setattr(module, "datetime", Clock)
+    body = '<a href="member.php?action=logout">退出</a><table><tr><td>积分规则</td><td>金钱 +1</td><td></td><td>2026-12-19 00:00</td></tr></table>'
+    site = SehuatangSite(
+        BASE, httpx.MockTransport(lambda r: httpx.Response(200, text=body))
+    )
+    assert site.signin(SessionData([], "test")).state == "unknown"

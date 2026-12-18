@@ -264,9 +264,12 @@ Jellyfin API Key support this. Agent tokens stored only as hashes cannot be reco
 
 独立侧栏「色花堂 → 配置 / 操作历史」，路由 `/sehuatang/config`（`/sehuatang` 重定向）。
 页面位于 `src/pages/sehuatang/config/`，接口位于 `src/api/sehuatang/accounts.ts`。
-配置页管理账号密码/安全问题或 Cookie、随机签到与多板块首页随机回帖；运行记录使用账号记录抽屉。
+配置页管理账号密码/安全问题或 Cookie、每日访问与多板块首页随机回帖；运行记录使用账号记录抽屉。
 后端须配置 `FORUM_CREDENTIAL_KEY`；未配置时仅展示提示，不启用任务。真实站点写入尚需验收，结果不明不会重发。
 
-每日操作历史路由 `/sehuatang/history`，页面在 `src/pages/sehuatang/history/`，支持日期/账号/动作/结果筛选，保留已删除账号的脱敏历史。每周休息1–2天的稳定计划在后端保存；休息日不执行签到回帖，并记录「休息日跳过」。
+每日操作历史路由 `/sehuatang/history`，页面在 `src/pages/sehuatang/history/`，支持日期/账号/动作/结果筛选，保留已删除账号的脱敏历史。每周休息1–2天的稳定计划在后端保存；休息日只跳过回帖，每日访问照常执行，并记录回帖休息原因。
 
 色花堂配置现为单账号页面：左侧分区表单、右侧登录/运行状态，不再提供账号列表或新增抽屉。首次保存创建配置，后续更新同一账号；表单由 AccountSettingsForm 管理，状态轮询不会覆盖未保存输入。后续色花堂爬虫可复用站点配置，本次未新增爬虫能力。
+
+每日访问不提交旧签到表单，仅 GET 论坛和积分记录页；按北京时间当天的「积分规则 / 金钱 +1」核验奖励，未找到记录显示未确认。为兼容旧账号，API 与存储字段仍使用 `signin`，旧历史原始说明保持不变。
+回复池默认值来自 `shared/sehuatang_reply_messages.json`，新账号预填六条可编辑短句，不自动启用回帖。旧账号保留原值；「添加默认回复」按需追加缺少的默认句子，不覆盖现有输入。Docker 前端构建阶段会复制该共享 JSON。

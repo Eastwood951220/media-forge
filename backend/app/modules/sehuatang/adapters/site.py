@@ -1,6 +1,8 @@
 """Discuz adapter. Live writes require explicit operator validation opt-in."""
 
 import os
+from datetime import datetime
+from ..planner import TZ
 from urllib.parse import urljoin
 import httpx
 from bs4 import BeautifulSoup
@@ -8,7 +10,7 @@ from ..schemas import AccountCreate
 from ..types import SessionData, OperationResult
 from .http_client import PinnedTransport
 from .urls import validate_target, normalize_board
-from .parsers import parse_topics, parse_login_state, parse_signin_state
+from .parsers import parse_topics, parse_login_state, has_daily_visit_credit
 
 UA = "Mozilla/5.0 MediaForge-Sehuatang/1.0"
 
@@ -114,48 +116,31 @@ class SehuatangSite:
         return OperationResult("succeeded", "帖子可回复")
 
     def signin(self, session):
-        text = self.request(session, "GET", "/plugin.php?id=dd_sign:index").text
-        if parse_signin_state(text) == "signed":
-            return OperationResult("already_done", "今日已签到")
-        if os.getenv("SEHUATANG_WRITES_VERIFIED") != "1":
-            return OperationResult(
-                "needs_attention", "尚未完成站点写入验收，自动签到未启用"
-            )
+        """Compatibility name: visit the forum, never submit the old sign form."""
+        if not self.before_submit():
+            return OperationResult("not_submitted", "执行窗口结束或账号锁失效，未访问")
+        day = datetime.now(TZ).date()
+        text = self.request(session, "GET", "/forum.php").text
         if parse_login_state(text) != "authenticated":
-            return OperationResult("needs_attention", "需要重新登录或人工验证")
-        soup = BeautifulSoup(text, "html.parser")
-        form = soup.select_one('form#signform, form[name="signform"]')
-        if form is None:
-            return OperationResult(
-                "needs_attention", "当前签到需动态或人工验证，未提交"
-            )
-        from urllib.parse import urlsplit, parse_qs
+            return OperationResult("needs_attention", "每日访问需要重新登录或人工验证")
+        return self._verify_visit_credit(session, day)
 
-        action = urljoin(self.base_url + "/", form.get("action", ""))
-        validate_target(action, self.base_url)
-        query = parse_qs(urlsplit(action).query)
-        if (
-            not query.get("id", [""])[0].startswith("dd_sign")
-            or form.get("method", "").lower() != "post"
-        ):
-            return OperationResult("not_submitted", "未识别可信的签到表单")
-        fields = {
-            n["name"]: n.get("value", "")
-            for n in form.select(
-                'input[type="hidden"][name], input[name="formhash"], button[name="signsubmit"]'
+    def _verify_visit_credit(self, session, day):
+        path = "/home.php?mod=spacecp&ac=credit&showcredit=1"
+        text = self.request(session, "GET", path).text
+        if parse_login_state(text) != "authenticated":
+            return OperationResult("needs_attention", "积分记录需要重新登录或人工验证")
+        if datetime.now(TZ).date() != day:
+            return OperationResult("unknown", "访问跨日，无法确认原日期奖励")
+        if has_daily_visit_credit(text, day):
+            return OperationResult(
+                "already_done",
+                "已确认当日积分规则奖励：金钱 +1",
+                remote_url=self.base_url + path,
             )
-        }
-        if not fields.get("formhash"):
-            return OperationResult("not_submitted", "缺少签到凭据")
-        try:
-            if not self.before_submit():
-                return OperationResult(
-                    "not_submitted", "执行窗口结束或账号锁失效，未提交"
-                )
-            self.request(session, "POST", action, data=fields)
-            return self.verify(session, "signin")
-        except Exception:
-            return OperationResult("unknown", "签到提交结果不明，请只读核实")
+        return OperationResult(
+            "unknown", "访问已完成，未找到当日金钱 +1 积分记录，奖励未确认"
+        )
 
     def reply(self, session, topic, message):
         if os.getenv("SEHUATANG_WRITES_VERIFIED") != "1":
@@ -212,13 +197,7 @@ class SehuatangSite:
 
     def verify(self, session, kind, tid=None, message=None, remote_post_id=None):
         if kind == "signin":
-            state = parse_signin_state(
-                self.request(session, "GET", "/plugin.php?id=dd_sign:index").text
-            )
-            return OperationResult(
-                "already_done" if state == "signed" else "unknown",
-                "已签到" if state == "signed" else "签到状态无法确认",
-            )
+            return self._verify_visit_credit(session, datetime.now(TZ).date())
         if (
             not remote_post_id
             or not tid

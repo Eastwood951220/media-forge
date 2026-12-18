@@ -71,7 +71,7 @@ export default function HistoryPage() {
         <div>
           <Typography.Title level={3}>色花堂操作历史</Typography.Title>
           <Typography.Text type="secondary">
-            按北京时间查看每日签到与回帖的计划、执行结果和失败原因。
+            按北京时间查看每日访问与回帖的计划、执行结果和失败原因。
           </Typography.Text>
         </div>
         <Button loading={history.isFetching} onClick={() => void history.refetch()}>
@@ -119,7 +119,7 @@ export default function HistoryPage() {
               placeholder="全部动作"
               className={styles.select}
               options={[
-                { value: 'signin', label: '签到' },
+                { value: 'signin', label: '访问' },
                 { value: 'reply', label: '回帖' },
                 { value: 'rest', label: '休息' },
               ]}
@@ -175,7 +175,7 @@ export default function HistoryPage() {
               title: '动作',
               dataIndex: 'kind',
               width: 70,
-              render: (v) => (v === 'signin' ? '签到' : v === 'rest' ? '休息' : '回帖'),
+              render: (v) => (v === 'signin' ? '访问' : v === 'rest' ? '休息' : '回帖'),
             },
             { title: '计划时间', dataIndex: 'scheduled_at', render: showTime, width: 170 },
             { title: '开始时间', dataIndex: 'started_at', render: showTime, width: 170 },

@@ -149,7 +149,7 @@ class ActionRepository:
             and result.state in ("succeeded", "already_done")
         ):
             result.state = "unknown"
-            result.reason = "跨日签到状态不能归属到原计划，请保留未确认"
+            result.reason = "跨日访问状态不能归属到原计划，请保留未确认"
         row.status = result.state if result.state != "not_submitted" else "skipped"
         row.safe_message = result.reason
         row.remote_post_id = result.remote_post_id or row.remote_post_id

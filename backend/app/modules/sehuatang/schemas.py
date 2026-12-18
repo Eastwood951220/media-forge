@@ -1,6 +1,16 @@
 from urllib.parse import urlsplit, parse_qs
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing import Literal
+import json
+from pathlib import Path
+
+DEFAULT_REPLY_MESSAGES = tuple(
+    json.loads(
+        (
+            Path(__file__).resolve().parents[4] / "shared/sehuatang_reply_messages.json"
+        ).read_text(encoding="utf-8")
+    )
+)
 
 # Maintained site identity list, not an arbitrary URL input.
 SITE_HOSTS = frozenset(
@@ -49,7 +59,9 @@ class AccountCreate(BaseModel):
     reply_window_end: int = Field(1440, gt=0, le=1440)
     reply_count: int = Field(1, ge=1, le=5)
     board_ids: list[str] = Field(default_factory=list, max_length=20)
-    reply_messages: list[str] = Field(default_factory=list, max_length=100)
+    reply_messages: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_REPLY_MESSAGES), max_length=100
+    )
 
     @field_validator("name")
     @classmethod

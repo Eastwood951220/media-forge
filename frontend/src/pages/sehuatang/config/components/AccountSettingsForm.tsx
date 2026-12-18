@@ -27,6 +27,8 @@ import {
   type FormValues,
 } from '../utils/configValidation'
 
+import defaultReplies from '../../../../../../shared/sehuatang_reply_messages.json'
+
 interface Props {
   account?: AccountResponse
   disabled?: boolean
@@ -69,7 +71,7 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
       reply_window_end: 1440,
       ...account,
       board_text: account?.board_ids?.join('\n') ?? '',
-      message_text: account?.reply_messages?.join('\n') ?? '',
+      message_text: account ? (account.reply_messages ?? []).join('\n') : defaultReplies.join('\n'),
       password: '',
       answer: '',
       cookie_json: '',
@@ -209,13 +211,13 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
         <Alert
           type="info"
           showIcon
-          title="每周随机休息 1–2 天，休息日不签到、不回帖；周计划保存后不会因重启重新抽取。"
+          title="每日访问不休息；回帖每周随机休息 1–2 天，休息日不回帖；周计划保存后不会因重启重新抽取。"
         />
-        <Divider>每日签到</Divider>
-        <Form.Item name="signin_enabled" label="自动签到" valuePropName="checked">
+        <Divider>每日访问</Divider>
+        <Form.Item name="signin_enabled" label="自动访问" valuePropName="checked">
           <Switch />
         </Form.Item>
-        {windowFields('signin', '签到时间范围（北京时间）')}
+        {windowFields('signin', '访问时间范围（北京时间）')}
         <Divider>随机回帖</Divider>
         <Form.Item name="reply_enabled" label="自动回帖" valuePropName="checked">
           <Switch />
@@ -250,13 +252,28 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
             >
               <Input.TextArea rows={5} />
             </Form.Item>
+            <Button
+              disabled={disabled || saving}
+              onClick={() => {
+                const current = String(form.getFieldValue('message_text') ?? '')
+                  .split('\n')
+                  .map((line) => line.trim())
+                  .filter(Boolean)
+                form.setFieldValue(
+                  'message_text',
+                  [...new Set([...current, ...defaultReplies])].join('\n'),
+                )
+              }}
+            >
+              添加默认回复
+            </Button>
           </>
         )}
         <Space orientation="vertical">
           <Alert
             type="warning"
             showIcon
-            title="签到与回帖分别随机安排，操作至少间隔 5 分钟。遇到人工验证会暂停，结果不明不会自动重发。"
+            title="访问与回帖分别随机安排，操作至少间隔 5 分钟。遇到人工验证会暂停，结果不明不会自动重发。"
           />
         </Space>
       </Form>

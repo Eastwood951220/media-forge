@@ -85,7 +85,7 @@ export default function ActionHistoryDrawer({
           {
             title: '动作',
             dataIndex: 'kind',
-            render: (v) => (v === 'signin' ? '签到' : v === 'rest' ? '休息' : '回帖'),
+            render: (v) => (v === 'signin' ? '访问' : v === 'rest' ? '休息' : '回帖'),
           },
           {
             title: '结果',

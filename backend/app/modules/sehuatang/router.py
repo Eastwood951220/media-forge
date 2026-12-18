@@ -170,7 +170,9 @@ def test_session(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
             session = load_session(row, cipher, site)
             row.encrypted_session = cipher.encrypt(asdict(session))
             row.session_status = "authenticated"
-            result = OperationResult("succeeded", "登录检测通过；未签到或回帖")
+            result = OperationResult(
+                "succeeded", "登录检测通过；未核实访问奖励，未回帖"
+            )
         except Exception:
             row.session_status = "needs_attention"
             result = OperationResult(
@@ -186,7 +188,7 @@ def signin(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
     cipher_required()
     with locked(db, account_id):
         if not row.enabled or row.paused or not row.signin_enabled:
-            raise HTTPException(409, "请先启用账号和签到并解除暂停")
+            raise HTTPException(409, "请先启用账号和访问并解除暂停")
         plan = ensure_daily_plan(db, row, now(), random.SystemRandom())
         action = db.scalar(
             select(SehuatangAction).where(
@@ -196,11 +198,7 @@ def signin(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
         if action is None:
             raise HTTPException(
                 409,
-                (
-                    "今日为每周随机休息日"
-                    if plan.planning_note and "休息" in plan.planning_note
-                    else "今日签到窗口已结束"
-                ),
+                "今日访问窗口已结束或账号已暂停",
             )
         if action.status == "pending":
             action.scheduled_at = max(
@@ -216,7 +214,7 @@ def signin(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
             data={
                 "action_id": str(action.id),
                 "status": action.status,
-                "message": "已使用当天签到任务，不会重复创建",
+                "message": "已使用当天访问任务，不会重复创建",
             }
         )
 
@@ -367,7 +365,7 @@ def verify(
         return success(
             data=asdict(
                 OperationResult(
-                    "unknown", "历史日期缺少可验证证据，不能用今日签到状态代替"
+                    "unknown", "历史日期缺少可验证证据，不能用今日访问状态代替"
                 )
             )
         )
