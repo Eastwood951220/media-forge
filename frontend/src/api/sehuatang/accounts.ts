@@ -86,6 +86,10 @@ export const testSession = (id: string) =>
     timeout: 120000,
   })
 export const signin = (id: string) => request.post<{ message: string }>(`${BASE}/${id}/signin`)
+export const reply = (id: string) =>
+  request.post<{ action_id: string; status: string; scheduled_at: string; message: string }>(
+    `${BASE}/${id}/reply`,
+  )
 export const pauseAccount = (id: string) => request.post(`${BASE}/${id}/pause`)
 export const resumeAccount = (id: string) => request.post(`${BASE}/${id}/resume`)
 export const fetchActions = (id: string, params: Record<string, unknown>) =>

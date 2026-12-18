@@ -26,7 +26,7 @@ describe('Sehuatang config page', () => {
     expect(screen.getByRole('heading', { name: '色花堂配置' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /新增账号/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '保存配置' })).toBeDisabled()
-    expect(screen.queryByRole('button', { name: '立即回帖' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '回帖' })).toBeDisabled()
   })
 })
 

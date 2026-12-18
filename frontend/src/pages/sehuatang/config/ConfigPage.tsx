@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Alert, App, Button, Card, Descriptions, Space, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, Descriptions, Popconfirm, Space, Tag, Typography } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import {
   pauseAccount,
   resumeAccount,
+  reply,
   signin,
   testSession,
   type AccountResponse,
@@ -43,6 +44,17 @@ export default function ConfigPage() {
   const [busy, setBusy] = useState(false)
   const row = query.data?.items[0]
   const ready = query.data?.credential_key_ready ?? false
+  const canReply = Boolean(
+    row &&
+    ready &&
+    row.enabled &&
+    row.reply_enabled &&
+    !row.paused &&
+    row.session_status === 'authenticated' &&
+    row.board_ids?.length &&
+    row.reply_messages?.length &&
+    !busy,
+  )
   const duplicate = (query.data?.items.length ?? 0) > 1
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -170,6 +182,24 @@ export default function ConfigPage() {
               >
                 访问
               </Button>
+              <Popconfirm
+                title="确认回帖？"
+                description="将使用已保存的板块与回复池随机回帖，允许休息日执行；仍遵守每日上限、时间窗口与 5 分钟间隔。"
+                okText="确认回帖"
+                cancelText="取消"
+                disabled={!canReply}
+                onConfirm={() =>
+                  run(async () => {
+                    if (!row) return
+                    const result = await reply(row.id)
+                    message.info(result.message)
+                  })
+                }
+              >
+                <Button aria-label="回帖" disabled={!canReply}>
+                  回帖
+                </Button>
+              </Popconfirm>
               <Button
                 disabled={!row || busy}
                 onClick={() =>

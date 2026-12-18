@@ -65,7 +65,17 @@ def apply_rest_day(db, account, plan, now, rng):
         select(SehuatangAction).where(SehuatangAction.plan_id == plan.id)
     ).all()
     for row in rows:
-        if row.status == "pending" and row.kind == "reply":
+        if (
+            row.status == "pending"
+            and row.kind == "reply"
+            and not (
+                row.manual_requested
+                and account.enabled
+                and account.reply_enabled
+                and not account.paused
+                and plan.config_version == account.config_version
+            )
+        ):
             row.status = "cancelled"
             row.safe_message = "每周随机休息日，取消未执行回帖"
     if not any(row.kind == "rest" for row in rows):
@@ -126,7 +136,15 @@ def apply_rest_day(db, account, plan, now, rng):
                 visit.expires_at = slot.expires_at
                 visit.safe_message = None
     plan.planning_note = "本周随机休息日，不回帖；每日访问照常"
-    plan.planned_reply_count = 0
+    plan.planned_reply_count = sum(
+        r.kind == "reply"
+        and (
+            r.submitted_at is not None
+            or r.status
+            in ("pending", "running", "unknown", "succeeded", "already_done")
+        )
+        for r in rows
+    )
     plan.config_version = account.config_version
     db.commit()
     return plan

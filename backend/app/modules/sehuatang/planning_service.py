@@ -89,11 +89,19 @@ def reconcile_remaining_plan(db, account, now, rng, *, plan=None):
     protected = [
         r
         for r in rows
-        if r.submitted_at
+        if (
+            r.manual_requested
+            and r.status == "pending"
+            and plan.config_version == account.config_version
+            and account.enabled
+            and account.reply_enabled
+            and not account.paused
+        )
+        or r.submitted_at
         or r.status in ("succeeded", "already_done", "unknown", "running")
     ]
     for r in rows:
-        if r.status == "pending":
+        if r.status == "pending" and r not in protected:
             r.status = "cancelled"
     config = copy(account)
     config.signin_enabled = account.signin_enabled and not any(

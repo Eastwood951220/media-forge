@@ -219,6 +219,24 @@ def signin(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
         )
 
 
+@router.post("/accounts/{account_id}/reply")
+def reply(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
+    row = owned(db, user.id, account_id)
+    cipher_required()
+    from .manual_reply import queue_manual_reply
+
+    with locked(db, account_id):
+        action = queue_manual_reply(db, row, now(), random.SystemRandom())
+        return success(
+            data={
+                "action_id": str(action.id),
+                "status": action.status,
+                "scheduled_at": action.scheduled_at,
+                "message": "已使用当天回帖任务，请在操作历史查看结果；排队不代表已发表",
+            }
+        )
+
+
 @router.post("/accounts/{account_id}/pause")
 def pause(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
     row = owned(db, user.id, account_id)

@@ -4,6 +4,7 @@ import uuid
 from datetime import date, datetime
 from sqlalchemy import (
     Boolean,
+    false,
     Date,
     DateTime,
     ForeignKey,
@@ -96,6 +97,9 @@ class SehuatangAction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(30), default="pending")
+    manual_requested: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     attempt_count: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

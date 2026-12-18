@@ -1,0 +1,54 @@
+{
+  "README.md": {
+    "original_sha256": "45b57cd895b062e39e5c37af4b471180602e624d04768eed6ccca3ec318b55cb",
+    "modified_sha256": "f49f73870a8dced468eebda13e5583baa894a30794f8f98c8b5c06ddebdfd140"
+  },
+  "backend/app/models/sehuatang.py": {
+    "original_sha256": "b78f1e63824336efc7ceef438391127d2547cc29a353552848505582f150dafb",
+    "modified_sha256": "cd688f55265f41600828a2b9bbf2415ff237c39466714828b074747616f9bd22"
+  },
+  "backend/app/modules/sehuatang/planning_service.py": {
+    "original_sha256": "898fec5287192dbd7a759d0702659b33b231f41e328f006e7daacae0dfdc053a",
+    "modified_sha256": "398ab53442144fc5f994f861388d936a9cc0acc9686ca2e8abbb28f86de1262d"
+  },
+  "backend/app/modules/sehuatang/router.py": {
+    "original_sha256": "004fa793d5a170a2ab69643f70c2ee1aa745aa766d202b1312f8b937055f1971",
+    "modified_sha256": "773cb3973a662fe2ed65c9117a77969aa4bb9f144de4369651f282a23acac464"
+  },
+  "backend/app/modules/sehuatang/weekly.py": {
+    "original_sha256": "a9c1415e87843a9cc3406d90306c3f6b6750ce7b9281c13d54ec86c447dd653f",
+    "modified_sha256": "87ef62535d43cecb642f316c9a412946ff956bf99523351589d251ac95cba3a4"
+  },
+  "frontend/README.md": {
+    "original_sha256": "275a382db9a4030f4dfb465f5f7fcad2e1ee31d19854a0db3d52e9c3fa54a9a4",
+    "modified_sha256": "401399468b0d3aa3e3d638376a4d92d2c89dabd3f77e47530cca9bd5cd5e75c4"
+  },
+  "frontend/src/api/sehuatang/accounts.ts": {
+    "original_sha256": "9b64c24b7ffe8610b005db694c57edb4eeb19862afbff86e5e2b2940fff7490b",
+    "modified_sha256": "9531f800d95bf1387c0393f86edf0fd1cf870621d33e2640552d7e9235ea4fab"
+  },
+  "frontend/src/pages/sehuatang/config/ConfigPage.tsx": {
+    "original_sha256": "7c7f7da04157247554aeb22f00331748b352181a5af0ea33ced131ec8c41d0ee",
+    "modified_sha256": "b4af95137b70fa6f9ed20a4d5d115fcbe1630a7d74cab6749d8f8768f2240d78"
+  },
+  "frontend/src/pages/sehuatang/config/__tests__/ConfigPage.test.tsx": {
+    "original_sha256": "d59ef3589aabe854f8e5388af8280606de578db8ec3cd21c94c88773ee064059",
+    "modified_sha256": "bb83a0686e8a712fcf311ee60d9a1e270a4bb6c1170873f4fccae16993d88bdf"
+  },
+  "backend/alembic/versions/20261218_0001_manual_sehuatang_reply.py": {
+    "original_sha256": null,
+    "modified_sha256": "1b7d60bc6521242e4a75fb0dd63e9d2f78bd8d00ff582fc174ef501c5257cb7b"
+  },
+  "backend/app/modules/sehuatang/manual_reply.py": {
+    "original_sha256": null,
+    "modified_sha256": "bbe62a80c6a18cebf7f219d46ddb149b2c4064e881c1ee6aebe7b76748279be1"
+  },
+  "backend/tests/test_sehuatang_manual_reply.py": {
+    "original_sha256": null,
+    "modified_sha256": "1e306c577a85349d1a51786fc1f5dfd663c5c8241aa062ddf6a8b739970edce3"
+  },
+  "frontend/src/pages/sehuatang/config/__tests__/ManualReply.test.tsx": {
+    "original_sha256": null,
+    "modified_sha256": "94d45171dccfa08b846ee347a2f5803cb8559da16a73302954f957c605cda7ec"
+  }
+}
