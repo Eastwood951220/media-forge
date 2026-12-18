@@ -67,3 +67,6 @@ docker/
 data/
 
 output
+
+# Local deployment credentials (never commit)
+/.deployment/

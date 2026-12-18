@@ -288,3 +288,27 @@ node scripts/verify-agent-extension.mjs
 - Frontend changes: run `pnpm build` and focused Vitest tests.
 - Chrome extension changes: run `pnpm typecheck`, `pnpm test`, `pnpm build`,
   and the extension verification script when practical.
+
+
+## 已有远程部署（后续更新默认目标）
+
+- SSH：`root@192.168.0.36:22`；服务器为 Linux x86_64，镜像使用 `linux/amd64`。
+- 部署目录：`/vol1/1000/docker/media-forge`。
+- Compose 文件：部署目录下 `docker-compose.yml`；服务/容器：`media-forge`；镜像：`media-forge:amd64`。
+- 用户上传的镜像包：部署目录下 `media-forge-linux-amd64.tar`。用户说文件已上传时优先加载该包，不重新构建或上传。
+- 访问地址：`http://192.168.0.36:18642`。
+- 挂载：`./data:/app/data`、`/vol1/1000/Media/嘿嘿/日本:/media`；保留服务器现有代理、NO_PROXY 和其他 Compose 配置，不用仓库模板覆盖。
+- PostgreSQL 容器：`postgres18`，应用数据库 `mediaforge`，数据库用户 `admin`，宿主机端口 `54329`；Redis 容器：`redis8`。
+- SSH 凭据在本机 Git 忽略的 `.deployment/server.private.json`，仅本地使用；禁止打印凭据、提交凭据或复制到文档/日志。文件不存在时向用户索取凭据或使用已有 SSH 认证。
+
+### 更新流程
+
+1. 先检查服务器实际容器、Compose、镜像包 SHA256、数据库连接目标和 Alembic current，不把这里的记录当成实时状态。
+2. 在部署目录创建权限受限的 `backups/<时间戳>/`，保存 Compose、container inspect、data 备份、旧镜像 ID，并给旧镜像打 rollback 标签。
+3. 停止应用避免更新期间写入；通过 PostgreSQL 容器执行 `pg_dump -U admin -d mediaforge -Fc`，检查退出状态和 `pg_restore -l` 可读性。失败时停止升级并恢复原服务。
+4. `docker load -i media-forge-linux-amd64.tar`，确认加载的是预期镜像。
+5. 在部署目录运行 `docker compose run --rm --no-deps media-forge sh -c 'cd /app/backend && PYTHONPATH=/app python -m alembic upgrade head && PYTHONPATH=/app python -m alembic current'`。记录退出状态；失败时不要继续启动新服务或自动删除冲突数据。
+6. `docker compose up -d --no-deps media-forge`；检查健康状态、启动日志、数据库连接，以及 `/` 和 `/api/init/config` HTTP 状态。
+7. 保留备份、迁移日志和验证记录。回退数据库会丢失备份之后的数据，执行恢复前重新确认影响；不要仅回退镜像就声称完成数据库回退。
+
+2026-12-18 更新已验证：加载上传镜像、迁移从 `20261112_0002` 到 `20261202_0002 (head)`、容器 healthy、首页/API HTTP 200。历史备份在部署目录的 `backups/` 下；后续操作应先列出实际目录，不依赖手写时间戳。
