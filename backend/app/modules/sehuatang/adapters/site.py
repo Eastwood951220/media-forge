@@ -63,12 +63,17 @@ class SehuatangSite:
             raise ValueError("站点重定向次数过多")
 
     def test_session(self, session):
-        text = self.request(session, "GET", "/index.php").text
-        state = parse_login_state(text)
+        text = self.request(
+            session, "GET", "/home.php?mod=spacecp&ac=credit&showcredit=1"
+        ).text
+        state = parse_login_state(text, credit_page=True)
+        if state == "unknown":
+            text = self.request(session, "GET", "/index.php").text
+            state = parse_login_state(text)
         if state == "authenticated":
             from .parsers import parse_user_id
 
-            session.user_id = parse_user_id(text)
+            session.user_id = parse_user_id(text) or session.user_id
         return OperationResult(
             "succeeded" if state == "authenticated" else "needs_attention",
             (
@@ -128,7 +133,7 @@ class SehuatangSite:
     def _verify_visit_credit(self, session, day):
         path = "/home.php?mod=spacecp&ac=credit&showcredit=1"
         text = self.request(session, "GET", path).text
-        if parse_login_state(text) != "authenticated":
+        if parse_login_state(text, credit_page=True) != "authenticated":
             return OperationResult("needs_attention", "积分记录需要重新登录或人工验证")
         if datetime.now(TZ).date() != day:
             return OperationResult("unknown", "访问跨日，无法确认原日期奖励")

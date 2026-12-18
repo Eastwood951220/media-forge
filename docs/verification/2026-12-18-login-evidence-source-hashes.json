@@ -1,0 +1,18 @@
+{
+  "README.md": {
+    "original_sha256": "f49f73870a8dced468eebda13e5583baa894a30794f8f98c8b5c06ddebdfd140",
+    "modified_sha256": "a9598f386a679a32ba0ecc583ff20d01b368608f6dea6871b35d7cdc1692594d"
+  },
+  "backend/app/modules/sehuatang/adapters/parsers.py": {
+    "original_sha256": "4879cd2c9f5429c12c40136094248abe9b2cffa110a20c221930016b0dc45587",
+    "modified_sha256": "14fab809813e73aa5d735268ac8d360db33b1c88c3b9dfb74de02368c1792205"
+  },
+  "backend/app/modules/sehuatang/adapters/site.py": {
+    "original_sha256": "41ec2af0dec06211f4bb5f65b5a368c5a801b15a589515bfce29f4c23fd99f39",
+    "modified_sha256": "bb1dbfd2646cc7614ce41e761f7630b4c46f77197ad3ca8eea8238f2bf1ed438"
+  },
+  "backend/tests/test_sehuatang_login_evidence.py": {
+    "original_sha256": null,
+    "modified_sha256": "4002dde58b549f262e0a8a7151cf17b4bd61a99bb618cbf056a1aa14e85fd8b2"
+  }
+}

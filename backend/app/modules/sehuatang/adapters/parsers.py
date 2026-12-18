@@ -5,7 +5,7 @@ from ..types import Topic
 from .urls import validate_target
 
 
-def parse_login_state(html: str):
+def parse_login_state(html: str, *, credit_page: bool = False):
     soup = BeautifulSoup(html, "html.parser")
     for node in soup.select("script,style"):
         node.decompose()
@@ -16,9 +16,44 @@ def parse_login_state(html: str):
         return "blocked"
     if soup.select_one('a[href*="action=logout"]'):
         return "authenticated"
+    for header in soup.select("#um, #hd .um"):
+        header_text = header.get_text(" ", strip=True)
+        if (
+            _profile_user_id(header)
+            and _has_balance(header_text, "积分")
+            and re.search(r"用户组\s*[:：]\s*\S+", header_text)
+        ):
+            return "authenticated"
     if soup.select_one('input[name="password"]'):
         return "anonymous"
+    if credit_page:
+        # Only the explicitly requested personal-credit page can use balances
+        # as login evidence. Never use transaction rows or forum post text.
+        for node in soup.select("table, blockquote, .t_f, #postlist, .p_pop"):
+            node.decompose()
+        balances = soup.select_one("#ct .creditl, #ct")
+        if balances:
+            balance_text = balances.get_text(" ", strip=True)
+            if _has_balance(balance_text, "金钱") and _has_balance(
+                balance_text, "积分"
+            ):
+                return "authenticated"
     return "unknown"
+
+
+def _has_balance(text, label):
+    return bool(
+        re.search(re.escape(label) + r"\s*[:：]\s*[+-]?\d+(?:,\d{3})*(?![\d,.])", text)
+    )
+
+
+def _profile_user_id(container):
+    for a in container.select("a[href]"):
+        href = a.get("href", "")
+        match = re.search(r"(?:[?&]uid=|space-uid-)(\d+)", href)
+        if match:
+            return match[1]
+    return None
 
 
 def parse_signin_state(html: str):
@@ -57,11 +92,10 @@ def parse_topics(html: str, fid: str, base_url: str) -> list[Topic]:
 
 def parse_user_id(html: str):
     soup = BeautifulSoup(html, "html.parser")
-    for a in soup.select("#um a[href]"):
-        href = a.get("href", "")
-        m = re.search(r"(?:[?&]uid=|space-uid-)(\d+)", href)
-        if m:
-            return m[1]
+    for header in soup.select("#um, #hd .um"):
+        user_id = _profile_user_id(header)
+        if user_id:
+            return user_id
     return None
 
 
