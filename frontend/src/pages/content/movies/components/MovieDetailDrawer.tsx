@@ -1,5 +1,5 @@
 import {Descriptions, Drawer, Space, Tag, Typography} from "antd";
-import type {Movie, MovieMagnet} from "@/api/movie/types";
+import type {Movie, MovieMagnet, MovieSourceTask} from "@/api/movie/types";
 import {MovieCoverImage} from "./MovieCoverImage";
 import {formatDateTime, getMagnetSizeText, uniqueStrings} from "../utils/movieDetailFormat";
 import styles from "../MovieListPage.module.less";
@@ -45,6 +45,11 @@ export default function MovieDetailDrawer({open, detail, onClose, onFilterClick}
     const detailSizeText = getDetailSizeText(detail?.size, detailMagnets);
     const detailActors = uniqueStrings(detail?.actors);
     const detailTags = uniqueStrings(detail?.tags);
+    const detailSourceTasks = Array.isArray(detail?.source_tasks)
+        ? (detail.source_tasks as MovieSourceTask[]).filter(
+            (task) => task && typeof task === "object" && typeof task.name === "string",
+        )
+        : [];
 
     return (
         <Drawer
@@ -150,6 +155,17 @@ export default function MovieDetailDrawer({open, detail, onClose, onFilterClick}
                         <Typography.Link href={detail.source_url as string} target="_blank">
                             {detail.source_url as string}
                         </Typography.Link>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="任务归属">
+                        {detailSourceTasks.length > 0 ? (
+                            <Space size={[4, 4]} wrap>
+                                {detailSourceTasks.map((task) => (
+                                    <Tag key={task.id} color={task.is_system ? "purple" : undefined}>
+                                        {task.name || "-"}
+                                    </Tag>
+                                ))}
+                            </Space>
+                        ) : "-"}
                     </Descriptions.Item>
                     {(() => {
                         const storageSummary = detail.storage_summary as Record<string, unknown> | undefined;

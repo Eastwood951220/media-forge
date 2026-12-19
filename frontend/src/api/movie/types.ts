@@ -42,6 +42,12 @@ export interface StorageLocation {
   exists?: boolean
 }
 
+export interface MovieSourceTask {
+  id: string
+  name: string
+  is_system: boolean
+}
+
 export interface Movie {
   _id: string
   id: string
@@ -61,6 +67,7 @@ export interface Movie {
   source_task_url_ids?: string[]
   source_task_name?: string
   source_task_names: string[]
+  source_tasks?: MovieSourceTask[]
   storage_locations?: string[]
   marked: boolean
   storage_status: MovieStorageStatus
