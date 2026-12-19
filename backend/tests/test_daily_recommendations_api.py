@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import uuid
+from datetime import date, timedelta
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from backend.app.models.daily_recommendation import DailyRecommendation
+from backend.app.models.storage_task import StorageMainTask
+from backend.app.modules.content.daily_recommendations import router as recommendation_router
+from backend.app.modules.content.daily_recommendations import service
+from backend.tests.conftest import TestingSessionLocal
+from shared.database.models.content import Movie
+
+
+def _headers(client: TestClient) -> dict[str, str]:
+    response = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['data']['access_token']}"}
+
+
+def _seed_recommendation(
+    *,
+    code: str,
+    labels: list[str],
+    title: str,
+    event_date: date,
+    position: int,
+    movie_id=None,
+) -> uuid.UUID:
+    session = TestingSessionLocal()
+    row = DailyRecommendation(
+        source_key=f"https://javdb.com/v/{code.lower()}",
+        source_url=f"https://javdb.com/v/{code.lower()}",
+        code=code,
+        title=title,
+        cover=f"https://c0.jdbstatic.com/covers/{code}.jpg",
+        rating=None,
+        rating_count=0,
+        release_date=event_date,
+        tags=["含磁链"] + [label for label in labels],
+        labels=labels,
+        event_date=event_date,
+        fetched_date=service.local_today(),
+        page_number=1,
+        position=position,
+        is_active=True,
+        movie_id=movie_id,
+    )
+    session.add(row)
+    session.commit()
+    row_id = row.id
+    session.close()
+    return row_id
+
+
+def test_list_daily_recommendations_filters_and_returns_counts(
+    client: TestClient,
+    admin_user,
+) -> None:
+    headers = _headers(client)
+    today = service.local_today()
+    _seed_recommendation(
+        code="AAA-001",
+        labels=["today_new"],
+        title="今日新作",
+        event_date=today,
+        position=1,
+    )
+    _seed_recommendation(
+        code="BBB-002",
+        labels=["yesterday_first"],
+        title="昨日首作",
+        event_date=today - timedelta(days=1),
+        position=2,
+    )
+
+    response = client.get("/api/content/daily-recommendations", headers=headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 2
+    assert [row["code"] for row in body["rows"]] == ["AAA-001", "BBB-002"]
+    assert body["counts"]["today_new"] == 1
+    assert body["counts"]["yesterday_first"] == 1
+    assert body["last_refreshed_at"] is not None
+    assert body["rows"][0]["label_texts"] == ["今日新种"]
+
+    filtered = client.get(
+        "/api/content/daily-recommendations?kind=yesterday_first",
+        headers=headers,
+    )
+    assert filtered.status_code == 200
+    assert [row["code"] for row in filtered.json()["rows"]] == ["BBB-002"]
+
+    searched = client.get(
+        "/api/content/daily-recommendations?keyword=AAA",
+        headers=headers,
+    )
+    assert [row["code"] for row in searched.json()["rows"]] == ["AAA-001"]
+
+    invalid = client.get(
+        "/api/content/daily-recommendations?kind=unknown",
+        headers=headers,
+    )
+    assert invalid.status_code == 400
+
+
+def test_refresh_endpoint_returns_summary_and_maps_conflicts(
+    client: TestClient,
+    admin_user,
+    monkeypatch,
+) -> None:
+    headers = _headers(client)
+    monkeypatch.setattr(
+        recommendation_router,
+        "refresh_daily_recommendations",
+        lambda db: {"count": 3, "pages_fetched": 2, "today_count": 2, "yesterday_count": 1},
+    )
+
+    response = client.post("/api/content/daily-recommendations/refresh", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["data"]["count"] == 3
+
+    def busy(_db):
+        raise service.RecommendationRefreshInProgress("正在刷新")
+
+    monkeypatch.setattr(recommendation_router, "refresh_daily_recommendations", busy)
+    conflict = client.post("/api/content/daily-recommendations/refresh", headers=headers)
+    assert conflict.status_code == 409
+
+
+def test_save_endpoint_links_existing_movie_and_handles_missing_ids(
+    client: TestClient,
+    admin_user,
+) -> None:
+    headers = _headers(client)
+    session = TestingSessionLocal()
+    movie = Movie(code="SAVE-API", source_name="库内影片")
+    session.add(movie)
+    session.commit()
+    movie_id = movie.id
+    session.close()
+    row_id = _seed_recommendation(
+        code="SAVE-API",
+        labels=["today_new"],
+        title="保存测试",
+        event_date=service.local_today(),
+        position=1,
+        movie_id=movie_id,
+    )
+
+    response = client.post(
+        "/api/content/daily-recommendations/save",
+        json={"ids": [str(row_id)]},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["movie_ids"] == [str(movie_id)]
+    assert data["rows"][0]["saved"] is True
+    assert data["rows"][0]["movie_id"] == str(movie_id)
+
+    missing = client.post(
+        "/api/content/daily-recommendations/save",
+        json={"ids": [str(uuid.uuid4())]},
+        headers=headers,
+    )
+    assert missing.status_code == 404
+
+
+def test_save_and_store_endpoint_creates_storage_task_and_links_row(
+    client: TestClient,
+    admin_user,
+) -> None:
+    headers = _headers(client)
+    session = TestingSessionLocal()
+    movie = Movie(code="STORE-API", source_name="创建存储任务")
+    session.add(movie)
+    session.commit()
+    movie_id = movie.id
+    session.close()
+    row_id = _seed_recommendation(
+        code="STORE-API",
+        labels=["today_new"],
+        title="存储测试",
+        event_date=service.local_today(),
+        position=1,
+        movie_id=movie_id,
+    )
+
+    response = client.post(
+        "/api/content/daily-recommendations/save-and-store",
+        json={"ids": [str(row_id)]},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    task_id = data["storage_task"]["id"]
+    assert data["rows"][0]["storage_task_id"] == task_id
+    assert data["movie_ids"] == [str(movie_id)]
+
+    session = TestingSessionLocal()
+    try:
+        task = session.get(StorageMainTask, uuid.UUID(task_id))
+        assert task is not None
+        row = session.scalar(select(DailyRecommendation).where(DailyRecommendation.id == row_id))
+        assert row is not None
+        assert str(row.storage_task_id) == task_id
+    finally:
+        session.close()

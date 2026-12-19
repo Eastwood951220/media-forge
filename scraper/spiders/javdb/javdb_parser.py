@@ -211,6 +211,109 @@ def parse_search_page(
     return tasks
 
 
+DAILY_LABEL_MAP = {
+    "今日新種": "today_new",
+    "今日新种": "today_new",
+    "今日首種": "today_first",
+    "今日首种": "today_first",
+    "昨日新種": "yesterday_new",
+    "昨日新种": "yesterday_new",
+    "昨日首種": "yesterday_first",
+    "昨日首种": "yesterday_first",
+}
+
+_DAILY_TAG_TEXT_MAP = {
+    "今日新種": "今日新种",
+    "今日新种": "今日新种",
+    "今日首種": "今日首种",
+    "今日首种": "今日首种",
+    "昨日新種": "昨日新种",
+    "昨日新种": "昨日新种",
+    "昨日首種": "昨日首种",
+    "昨日首种": "昨日首种",
+    "含中字磁鏈": "含中字磁链",
+    "含中字磁链": "含中字磁链",
+    "含磁鏈": "含磁链",
+    "含磁链": "含磁链",
+}
+
+
+def _normalize_daily_tag_text(value: str) -> str:
+    text = str(clean_text(value or ""))
+    return _DAILY_TAG_TEXT_MAP.get(text, text)
+
+
+def parse_daily_recommendations_page(page, source_page: int) -> list[dict]:
+    """Parse JavDB homepage cards carrying one of the four daily labels."""
+    items: list[dict] = []
+
+    for node in page.css("div.movie-list div.item") or page.css("div.item"):
+        anchor = node.css("a.box") or node.css("a") or node
+        href = _first_text(anchor, ["::attr(href)", "a::attr(href)"])
+        if not href:
+            continue
+
+        raw_tags = _all_text(anchor, ".tags .tag::text")
+        if not raw_tags:
+            raw_tags = _all_text(anchor, ".tag::text")
+
+        labels: list[str] = []
+        tags: list[str] = []
+        for raw_tag in raw_tags:
+            normalized_tag = _normalize_daily_tag_text(raw_tag)
+            if normalized_tag and normalized_tag not in tags:
+                tags.append(normalized_tag)
+            label = DAILY_LABEL_MAP.get(raw_tag) or DAILY_LABEL_MAP.get(normalized_tag)
+            if label and label not in labels:
+                labels.append(label)
+
+        if not labels:
+            continue
+
+        code = _first_text(anchor, [".video-title strong::text", "strong::text"])
+        title = _first_text(anchor, ["::attr(title)"])
+        if not title:
+            title = _first_text(anchor, [".video-title::text", ".video-title strong::text", "strong::text"])
+        if code and title and code not in title:
+            title = f"{code} {title}"
+
+        cover = _first_text(
+            anchor,
+            ["img::attr(src)", "img::attr(data-src)", "img::attr(data-original)"],
+        )
+        score_text = _first_text(anchor, [".score .value::text", ".score::text"])
+        rating_match = re.search(r"([\d.]+)\s*分", score_text) or re.search(r"([\d.]+)", score_text)
+        rating = 0.0
+        if rating_match:
+            try:
+                rating = float(rating_match.group(1))
+            except ValueError:
+                rating = 0.0
+        rating_count_match = re.search(r"(\d+)\s*人", score_text)
+        rating_count = int(rating_count_match.group(1)) if rating_count_match else 0
+        release_match = re.search(r"\d{4}-\d{2}-\d{2}", _first_text(anchor, [".meta::text"]))
+
+        source_url = build_detail_url(href)
+        items.append(
+            {
+                "source_key": source_url,
+                "source_url": source_url,
+                "code": code,
+                "title": title,
+                "cover": cover,
+                "rating": rating,
+                "rating_count": rating_count,
+                "release_date": release_match.group(0) if release_match else "",
+                "tags": tags,
+                "labels": labels,
+                "page_number": source_page,
+                "position": 0,
+            }
+        )
+
+    return items
+
+
 def _parse_detail_title_metadata(page) -> tuple[str, str]:
     heading = page.css(".video-detail h2.title.is-4")
     if not heading:

@@ -1,0 +1,604 @@
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import uuid
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from backend.app.models.daily_recommendation import DailyRecommendation
+from backend.app.modules.content.movies.persistence import upsert_movie_with_magnets
+from backend.app.modules.storage.tasks.schemas import StorageBatchPushRequest
+from scraper.core.security import detect_access_state
+from scraper.fetchers.site_fetcher import build_site_fetcher
+from scraper.pipelines.movie_pipeline import MoviePipeline
+from scraper.spiders.javdb.javdb_parser import parse_detail_page
+from scraper.spiders.javdb.javdb_spider import JavdbSpider
+from shared.database.models.content import Movie
+
+logger = logging.getLogger(__name__)
+
+TZ = ZoneInfo("Asia/Shanghai")
+
+RECOMMENDATION_RETENTION_DAYS = 3
+
+DAILY_RECOMMENDATION_KINDS = (
+    "today_new",
+    "today_first",
+    "yesterday_new",
+    "yesterday_first",
+)
+DAILY_RECOMMENDATION_LABEL_TEXTS = {
+    "today_new": "今日新种",
+    "today_first": "今日首种",
+    "yesterday_new": "昨日新种",
+    "yesterday_first": "昨日首种",
+}
+_TODAY_LABELS = {"today_new", "today_first"}
+_ROLLOVER_LABEL_MAP = {
+    "today_new": "yesterday_new",
+    "today_first": "yesterday_first",
+    "yesterday_new": "yesterday_new",
+    "yesterday_first": "yesterday_first",
+}
+
+_refresh_lock = threading.Lock()
+
+
+class RecommendationRefreshInProgress(RuntimeError):
+    """Raised when a refresh is already running."""
+
+
+class RecommendationFetchError(RuntimeError):
+    """Raised when JavDB listing or detail fetching fails."""
+
+
+def local_today(now: datetime | None = None) -> date:
+    moment = now or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=TZ)
+    return moment.astimezone(TZ).date()
+
+
+def is_refresh_in_progress() -> bool:
+    return _refresh_lock.locked()
+
+
+def _parse_date(value: Any) -> date | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    match = re.search(r"\d{4}-\d{2}-\d{2}", str(value))
+    if not match:
+        return None
+    try:
+        return date.fromisoformat(match.group(0))
+    except ValueError:
+        return None
+
+
+def _parse_rating(value: Any) -> Decimal | None:
+    if value is None or value == "":
+        return None
+    try:
+        rating = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if rating <= 0:
+        return None
+    return rating.quantize(Decimal("0.01"))
+
+
+def _int_value(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _iso(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    return str(value)
+
+
+def serialize_daily_recommendation(row: DailyRecommendation) -> dict[str, Any]:
+    labels = [label for label in (row.labels or []) if label in DAILY_RECOMMENDATION_KINDS]
+    return {
+        "id": str(row.id),
+        "source_key": row.source_key,
+        "source_url": row.source_url,
+        "code": row.code or "",
+        "title": row.title or "",
+        "cover": row.cover or "",
+        "rating": float(row.rating) if row.rating is not None else None,
+        "rating_count": int(row.rating_count or 0),
+        "release_date": _iso(row.release_date),
+        "tags": list(row.tags or []),
+        "labels": labels,
+        "label_texts": [DAILY_RECOMMENDATION_LABEL_TEXTS[label] for label in labels],
+        "event_date": _iso(row.event_date),
+        "fetched_date": _iso(row.fetched_date),
+        "page_number": int(row.page_number or 1),
+        "position": int(row.position or 0),
+        "saved": row.movie_id is not None,
+        "movie_id": str(row.movie_id) if row.movie_id else None,
+        "saved_at": _iso(row.saved_at),
+        "storage_task_id": str(row.storage_task_id) if row.storage_task_id else None,
+        "created_at": _iso(row.created_at),
+        "updated_at": _iso(row.updated_at),
+    }
+
+
+def rollover_recommendations(
+    db: Session,
+    *,
+    today: date | None = None,
+    commit: bool = True,
+) -> dict[str, int]:
+    """Turn today's labels into yesterday's and deactivate stale labels."""
+    current_day = today or local_today()
+    yesterday = current_day - timedelta(days=1)
+    transformed = 0
+    deactivated = 0
+
+    rows = db.scalars(
+        select(DailyRecommendation).where(DailyRecommendation.event_date < current_day)
+    ).all()
+    for row in rows:
+        old_labels = list(row.labels or [])
+        if row.event_date == yesterday:
+            if any(label in _TODAY_LABELS for label in old_labels):
+                transformed += 1
+            mapped: list[str] = []
+            for label in old_labels:
+                next_label = _ROLLOVER_LABEL_MAP.get(label)
+                if next_label and next_label not in mapped:
+                    mapped.append(next_label)
+            row.labels = mapped
+            row.is_active = bool(mapped)
+            continue
+
+        if old_labels or row.is_active:
+            deactivated += 1
+        row.labels = []
+        row.is_active = False
+
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+    return {"transformed": transformed, "deactivated": deactivated}
+
+
+def prune_daily_recommendations(
+    db: Session,
+    *,
+    today: date | None = None,
+    commit: bool = True,
+) -> int:
+    """Keep only today and the previous two calendar days."""
+    current_day = today or local_today()
+    cutoff = current_day - timedelta(days=RECOMMENDATION_RETENTION_DAYS - 1)
+    removed = (
+        db.query(DailyRecommendation)
+        .filter(DailyRecommendation.event_date < cutoff)
+        .delete(synchronize_session=False)
+    )
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+    return int(removed or 0)
+
+
+def _normalize_fetched_item(item: dict[str, Any], today: date) -> dict[str, Any] | None:
+    labels = [
+        label
+        for label in (item.get("labels") or [])
+        if isinstance(label, str) and label in DAILY_RECOMMENDATION_KINDS
+    ]
+    if not labels:
+        return None
+
+    source_url = str(item.get("source_url") or "").strip()
+    source_key = str(item.get("source_key") or source_url).strip()
+    if not source_url or not source_key:
+        return None
+
+    event_date = today if any(label in _TODAY_LABELS for label in labels) else today - timedelta(days=1)
+    tags = [
+        str(tag).strip()
+        for tag in (item.get("tags") or [])
+        if isinstance(tag, str) and str(tag).strip()
+    ]
+    return {
+        "source_key": source_key,
+        "source_url": source_url,
+        "code": str(item.get("code") or "").strip(),
+        "title": str(item.get("title") or "").strip(),
+        "cover": str(item.get("cover") or "").strip(),
+        "rating": _parse_rating(item.get("rating")),
+        "rating_count": _int_value(item.get("rating_count"), 0),
+        "release_date": _parse_date(item.get("release_date")),
+        "tags": tags,
+        "labels": list(dict.fromkeys(labels)),
+        "event_date": event_date,
+        "fetched_date": today,
+        "page_number": max(1, _int_value(item.get("page_number"), 1)),
+        "position": max(0, _int_value(item.get("position"), 0)),
+        "is_active": True,
+    }
+
+
+def _linked_movies(db: Session, codes: set[str], urls: set[str]) -> tuple[dict[str, uuid.UUID], dict[str, uuid.UUID]]:
+    conditions = []
+    if codes:
+        conditions.append(Movie.code.in_(codes))
+    if urls:
+        conditions.append(Movie.source_url.in_(urls))
+    if not conditions:
+        return {}, {}
+
+    movies = db.scalars(select(Movie).where(or_(*conditions))).all()
+    by_code = {movie.code: movie.id for movie in movies if movie.code}
+    by_url = {movie.source_url: movie.id for movie in movies if movie.source_url}
+    return by_code, by_url
+
+
+def _refresh_locked(
+    db: Session,
+    *,
+    today: date,
+    spider: Any,
+    max_pages: int,
+    page_delay_seconds: float,
+) -> dict[str, Any]:
+    try:
+        crawl_result = spider.collect_daily_recommendations(
+            max_pages=max_pages,
+            page_delay_seconds=page_delay_seconds,
+        )
+    except Exception as exc:
+        raise RecommendationFetchError(f"获取 JavDB 每日推荐失败: {exc}") from exc
+
+    raw_items = crawl_result.get("items") if isinstance(crawl_result, dict) else []
+    pages_fetched = _int_value(
+        crawl_result.get("pages_fetched") if isinstance(crawl_result, dict) else 0,
+        0,
+    )
+
+    documents: list[dict[str, Any]] = []
+    seen_documents: set[tuple[date, str]] = set()
+    for index, item in enumerate(raw_items or [], 1):
+        if not isinstance(item, dict):
+            continue
+        document = _normalize_fetched_item(item, today)
+        if document is None:
+            continue
+        if document["position"] <= 0:
+            document["position"] = index
+        identity = (document["event_date"], document["source_key"])
+        if identity in seen_documents:
+            continue
+        seen_documents.add(identity)
+        documents.append(document)
+
+    yesterday = today - timedelta(days=1)
+    try:
+        rollover_recommendations(db, today=today, commit=False)
+
+        existing_rows = db.scalars(
+            select(DailyRecommendation).where(
+                DailyRecommendation.event_date.in_([today, yesterday])
+            )
+        ).all()
+        existing_map = {
+            (row.event_date, row.source_key): row
+            for row in existing_rows
+        }
+        codes = {doc["code"] for doc in documents if doc["code"]}
+        urls = {doc["source_url"] for doc in documents if doc["source_url"]}
+        movie_by_code, movie_by_url = _linked_movies(db, codes, urls)
+
+        seen_by_day: dict[date, set[str]] = {today: set(), yesterday: set()}
+        for index, document in enumerate(documents, 1):
+            event_date = document["event_date"]
+            source_key = document["source_key"]
+            seen_by_day.setdefault(event_date, set()).add(source_key)
+            row = existing_map.get((event_date, source_key))
+
+            if row is None:
+                row = DailyRecommendation(
+                    event_date=event_date,
+                    source_key=source_key,
+                    position=document["position"] or index,
+                )
+                db.add(row)
+                existing_map[(event_date, source_key)] = row
+            elif not row.movie_id:
+                row.movie_id = movie_by_code.get(document["code"]) or movie_by_url.get(document["source_url"])
+
+            row.source_url = document["source_url"]
+            row.code = document["code"]
+            row.title = document["title"]
+            row.cover = document["cover"]
+            row.rating = document["rating"]
+            row.rating_count = document["rating_count"]
+            row.release_date = document["release_date"]
+            row.tags = document["tags"]
+            row.labels = document["labels"]
+            row.fetched_date = document["fetched_date"]
+            row.page_number = document["page_number"]
+            row.position = document["position"] or index
+            row.is_active = True
+
+        stale_ids = [
+            row.id
+            for (event_date, source_key), row in existing_map.items()
+            if source_key not in seen_by_day.get(event_date, set())
+            and row in existing_rows
+        ]
+        if stale_ids:
+            db.query(DailyRecommendation).filter(
+                DailyRecommendation.id.in_(stale_ids)
+            ).delete(synchronize_session=False)
+
+        prune_daily_recommendations(db, today=today, commit=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    today_count = sum(1 for doc in documents if doc["event_date"] == today)
+    yesterday_count = sum(1 for doc in documents if doc["event_date"] == yesterday)
+    logger.info(
+        "Daily recommendations refreshed: items=%d pages=%d today=%d yesterday=%d",
+        len(documents),
+        pages_fetched,
+        today_count,
+        yesterday_count,
+    )
+    return {
+        "count": len(documents),
+        "pages_fetched": pages_fetched,
+        "today_count": today_count,
+        "yesterday_count": yesterday_count,
+        "last_refreshed_at": datetime.now(TZ).isoformat(),
+    }
+
+
+def refresh_daily_recommendations(
+    db: Session,
+    *,
+    today: date | None = None,
+    spider: Any = None,
+    max_pages: int = 50,
+    page_delay_seconds: float = 0.3,
+) -> dict[str, Any]:
+    if not _refresh_lock.acquire(blocking=False):
+        raise RecommendationRefreshInProgress("每日推荐正在刷新，请稍后再试")
+    try:
+        active_spider = spider or JavdbSpider(build_site_fetcher("javdb"))
+        return _refresh_locked(
+            db,
+            today=today or local_today(),
+            spider=active_spider,
+            max_pages=max_pages,
+            page_delay_seconds=page_delay_seconds,
+        )
+    finally:
+        _refresh_lock.release()
+
+
+def list_daily_recommendations(
+    db: Session,
+    *,
+    today: date | None = None,
+    kind: str | None = None,
+    keyword: str | None = None,
+    page: int = 1,
+    limit: int = 24,
+) -> dict[str, Any]:
+    if kind is not None and kind not in DAILY_RECOMMENDATION_KINDS:
+        raise ValueError(f"不支持的推荐类型: {kind}")
+
+    current_day = today or local_today()
+    cutoff = current_day - timedelta(days=RECOMMENDATION_RETENTION_DAYS - 1)
+    rows = db.scalars(
+        select(DailyRecommendation).where(
+            DailyRecommendation.is_active.is_(True),
+            DailyRecommendation.event_date >= cutoff,
+        )
+    ).all()
+    ordered = sorted(
+        rows,
+        key=lambda row: (
+            row.position if row.position and row.position > 0 else 10**9,
+            str(row.id),
+        ),
+    )
+
+    counts = {label: 0 for label in DAILY_RECOMMENDATION_KINDS}
+    for row in ordered:
+        for label in row.labels or []:
+            if label in counts:
+                counts[label] += 1
+
+    needle = (keyword or "").strip().casefold()
+    filtered = []
+    for row in ordered:
+        if kind is not None and kind not in (row.labels or []):
+            continue
+        if needle:
+            haystack = f"{row.title or ''} {row.code or ''}".casefold()
+            if needle not in haystack:
+                continue
+        filtered.append(row)
+
+    total = len(filtered)
+    safe_page = max(1, page)
+    safe_limit = max(1, limit)
+    start = (safe_page - 1) * safe_limit
+    page_rows = filtered[start : start + safe_limit]
+    refreshed = max(
+        (row.updated_at for row in ordered if row.updated_at is not None),
+        default=None,
+    )
+    return {
+        "rows": [serialize_daily_recommendation(row) for row in page_rows],
+        "total": total,
+        "all_total": len(ordered),
+        "page": safe_page,
+        "limit": safe_limit,
+        "counts": counts,
+        "last_refreshed_at": _iso(refreshed),
+    }
+
+
+def _fetch_recommendation_movie_detail(spider: Any, row: DailyRecommendation) -> dict[str, Any]:
+    try:
+        page = spider.fetch(row.source_url)
+    except Exception as exc:
+        raise RecommendationFetchError(f"获取 JavDB 详情失败: {exc}") from exc
+    access_state = detect_access_state(page)
+    if not access_state.ok:
+        raise RecommendationFetchError(f"获取 JavDB 详情失败: {access_state.message}")
+    return parse_detail_page(page)
+
+
+def _build_movie_document(row: DailyRecommendation, detail: dict[str, Any]) -> dict[str, Any]:
+    release_date = _parse_date(detail.get("release_date")) or row.release_date
+    detail_rating = detail.get("rating")
+    rating = detail_rating
+    if rating in (None, "", 0, 0.0):
+        rating = float(row.rating) if row.rating is not None else None
+
+    document = dict(detail)
+    document.update(
+        {
+            "source_url": row.source_url,
+            "source_name": detail.get("source_name") or row.title,
+            "code": detail.get("code") or row.code,
+            "cover": detail.get("cover") or row.cover,
+            "release_date": release_date,
+            "rating": rating,
+            "source_task_ids": [],
+            "source_task_url_ids": [],
+        }
+    )
+    return document
+
+
+def _load_rows_in_order(
+    db: Session,
+    ids: list[uuid.UUID],
+) -> list[DailyRecommendation]:
+    unique_ids = list(dict.fromkeys(ids))
+    if not unique_ids:
+        raise ValueError("请选择推荐条目")
+    rows = db.scalars(
+        select(DailyRecommendation).where(DailyRecommendation.id.in_(unique_ids))
+    ).all()
+    by_id = {row.id: row for row in rows}
+    if len(by_id) != len(unique_ids):
+        raise LookupError("推荐条目不存在或已过期")
+    return [by_id[row_id] for row_id in unique_ids]
+
+
+def save_daily_recommendations(
+    db: Session,
+    *,
+    ids: list[uuid.UUID],
+    user_id: uuid.UUID,
+    spider: Any = None,
+) -> list[DailyRecommendation]:
+    del user_id  # owner is carried by the creator context in the API layer
+    rows = _load_rows_in_order(db, ids)
+    active_spider = spider or JavdbSpider(build_site_fetcher("javdb"))
+    now = datetime.now(TZ)
+
+    try:
+        for row in rows:
+            movie = db.get(Movie, row.movie_id) if row.movie_id else None
+            if movie is None and row.code:
+                movie = db.scalar(select(Movie).where(Movie.code == row.code))
+            if movie is None and row.source_url:
+                movie = db.scalar(select(Movie).where(Movie.source_url == row.source_url))
+
+            if movie is None:
+                detail = _fetch_recommendation_movie_detail(active_spider, row)
+                cleaned = MoviePipeline().process_item(_build_movie_document(row, detail))
+                if not cleaned:
+                    raise RecommendationFetchError("获取 JavDB 详情失败: 详情解析结果为空")
+                movie_id = upsert_movie_with_magnets(db, cleaned)
+            else:
+                movie_id = movie.id
+
+            row.movie_id = movie_id
+            row.saved_at = row.saved_at or now
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    for row in rows:
+        db.refresh(row)
+    return rows
+
+
+def save_and_store_daily_recommendations(
+    db: Session,
+    *,
+    ids: list[uuid.UUID],
+    user_id: uuid.UUID,
+    storage_service: Any,
+    spider: Any = None,
+) -> dict[str, Any]:
+    rows = save_daily_recommendations(
+        db,
+        ids=ids,
+        user_id=user_id,
+        spider=spider,
+    )
+    movie_ids: list[uuid.UUID] = []
+    for row in rows:
+        if row.movie_id is not None and row.movie_id not in movie_ids:
+            movie_ids.append(row.movie_id)
+    if not movie_ids:
+        raise ValueError("没有可存储的影片")
+
+    task = storage_service.create_batch_push(
+        StorageBatchPushRequest(movie_ids=movie_ids, storage_mode="single"),
+        user_id,
+    )
+    task_id = getattr(task, "id", None)
+    if task_id is not None:
+        for row in rows:
+            row.storage_task_id = task_id
+        db.commit()
+        for row in rows:
+            db.refresh(row)
+
+    serialized_task = None
+    to_response = getattr(storage_service, "to_main_response", None)
+    if callable(to_response):
+        serialized_task = to_response(task)
+
+    return {
+        "rows": [serialize_daily_recommendation(row) for row in rows],
+        "movie_ids": [str(movie_id) for movie_id in movie_ids],
+        "storage_task": serialized_task,
+    }

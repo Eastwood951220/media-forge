@@ -1,3 +1,5 @@
+import time
+
 from backend.app.modules.crawler.config.conf_reader import read_crawler_runtime_config
 from scraper.config.logging import get_logger
 from scraper.core.exceptions import AccessBlockedError
@@ -11,8 +13,12 @@ from scraper.spiders.javdb.javdb_constants import (
     TASK_STATUS_RUNNING,
     TASK_STATUS_SKIPPED,
 )
-from scraper.spiders.javdb.javdb_parser import parse_detail_page, parse_search_page
-from scraper.spiders.javdb.javdb_urls import build_task_page_url
+from scraper.spiders.javdb.javdb_parser import (
+    parse_daily_recommendations_page,
+    parse_detail_page,
+    parse_search_page,
+)
+from scraper.spiders.javdb.javdb_urls import build_daily_page_url, build_task_page_url
 from scraper.tasks.task_schema import CrawlTask, CrawlTaskUrlEntry
 
 
@@ -238,6 +244,62 @@ class JavdbSpider(BaseSpider):
         self._emit(msg, log_callback)
 
         return detail_tasks
+
+    def collect_daily_recommendations(
+        self,
+        *,
+        home_url: str | None = None,
+        max_pages: int = 50,
+        page_delay_seconds: float = 0.3,
+        stop_check=None,
+        log_callback=None,
+    ) -> dict:
+        """Collect homepage cards carrying today's/yesterday's new/first labels."""
+        items: list[dict] = []
+        seen_urls: set[str] = set()
+        pages_fetched = 0
+        stop_reason = "max_pages"
+
+        for page_no in range(1, max(1, int(max_pages)) + 1):
+            if stop_check and stop_check():
+                stop_reason = "stopped"
+                break
+
+            page_url = build_daily_page_url(page_no, base_url=home_url)
+            self.logger.info("Daily recommendations page: %s", page_url)
+            page = self.fetch(page_url)
+            pages_fetched += 1
+
+            access_state = detect_access_state(page)
+            if not access_state.ok:
+                raise AccessBlockedError(
+                    f"JavDB 每日推荐页面访问受限: {access_state.message}",
+                    access_state=access_state,
+                )
+
+            page_items = parse_daily_recommendations_page(page, source_page=page_no)
+            if not page_items:
+                stop_reason = "no_daily_labels"
+                self._emit(f"每日推荐第 {page_no} 页无四种标签, 停止翻页", log_callback)
+                break
+
+            for item in page_items:
+                source_url = str(item.get("source_url") or "").strip()
+                if not source_url or source_url in seen_urls:
+                    continue
+                seen_urls.add(source_url)
+                item = dict(item)
+                item["position"] = len(items) + 1
+                items.append(item)
+
+            if page_no < max_pages and page_delay_seconds > 0:
+                time.sleep(float(page_delay_seconds))
+
+        return {
+            "items": items,
+            "pages_fetched": pages_fetched,
+            "stop_reason": stop_reason,
+        }
 
     def collect_all_detail_tasks(
         self,

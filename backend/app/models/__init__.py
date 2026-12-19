@@ -20,6 +20,7 @@ from backend.app.models.storage_task import StorageMainTask, StorageSubTask
 from backend.app.models.user import User
 from backend.app.models.jellyfin_sync import JellyfinSyncState
 from backend.app.models.media_linkage import MediaLinkageJob
+from backend.app.models.daily_recommendation import DailyRecommendation
 
 __all__ = [
     "User",
@@ -41,6 +42,7 @@ __all__ = [
     "ScrapingTaskItem",
     "JellyfinSyncState",
     "MediaLinkageJob",
+    "DailyRecommendation",
 ]
 
 from backend.app.models.sehuatang import SehuatangAccount, SehuatangDailyPlan, SehuatangAction, SehuatangAccountLease

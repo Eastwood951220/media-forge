@@ -20,6 +20,12 @@ from backend.app.modules.auth.router import router as auth_router
 from backend.app.modules.backup.router import router as backup_router
 from backend.app.modules.backup.scheduler import backup_scheduler
 from backend.app.modules.content.actresses.router import router as content_actresses_router
+from backend.app.modules.content.daily_recommendations.router import (
+    router as content_daily_recommendations_router,
+)
+from backend.app.modules.content.daily_recommendations.scheduler import (
+    recommendation_scheduler,
+)
 from backend.app.modules.content.movies.router import router as content_movies_router
 from backend.app.modules.crawler.agent.router import router as crawler_agent_router
 from backend.app.modules.crawler.agent.page_actions.router import router as crawler_agent_page_actions_router
@@ -148,12 +154,14 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         backup_scheduler.start()
         jellyfin_watch_scheduler.start()
         linkage_worker.start()
+        recommendation_scheduler.start()
     else:
         logger.warning("Backend not initialized — only init endpoints available.")
 
     yield
 
     # Shutdown
+    recommendation_scheduler.shutdown()
     linkage_worker.shutdown()
     event_bus.close()
     sehuatang_scheduler.shutdown()
@@ -202,6 +210,7 @@ app.include_router(crawler_agent_router)
 app.include_router(crawler_agent_page_actions_router)
 app.include_router(content_actresses_router)
 app.include_router(content_movies_router)
+app.include_router(content_daily_recommendations_router)
 app.include_router(backup_router)
 app.include_router(storage_config_router)
 app.include_router(storage_index_router)

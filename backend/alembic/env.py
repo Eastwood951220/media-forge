@@ -13,6 +13,7 @@ if _project_root not in sys.path:
 from shared.database.models.application_setting import ApplicationSetting  # noqa: F401
 from backend.app.models.crawl_run import CrawlRun, CrawlRunDetailTask  # noqa: F401
 from backend.app.models.crawl_task import CrawlTask, CrawlTaskUrl  # noqa: F401
+from backend.app.models.daily_recommendation import DailyRecommendation  # noqa: F401
 from backend.app.models.user import User  # noqa: F401
 from shared.database.models.content import Movie, MovieMagnet, MovieFilter  # noqa: F401
 from shared.database.models.base import Base
