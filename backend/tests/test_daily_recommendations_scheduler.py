@@ -111,7 +111,12 @@ def test_start_schedules_midnight_rollover_and_hourly_refresh(monkeypatch) -> No
         job for job in jobs
         if job["trigger"] == "cron" and job.get("minute") == 15 and "hour" not in job
     ]
+    early_retry_jobs = [
+        job for job in jobs
+        if job["trigger"] == "cron" and job.get("hour") == 0 and job.get("minute") == "10,20,30"
+    ]
     startup_jobs = [job for job in jobs if job["trigger"] == "date"]
     assert len(rollover_jobs) == 1
     assert len(hourly_jobs) == 1
+    assert len(early_retry_jobs) == 1
     assert len(startup_jobs) == 1

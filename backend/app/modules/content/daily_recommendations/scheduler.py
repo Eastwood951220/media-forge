@@ -54,6 +54,17 @@ class DailyRecommendationScheduler:
             replace_existing=True,
         )
         self.scheduler.add_job(
+            self.run_daily_job,
+            "cron",
+            hour=0,
+            minute="10,20,30",
+            id="daily-recommendation-early-retry",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+            replace_existing=True,
+        )
+        self.scheduler.add_job(
             self.ensure_today,
             "date",
             run_date=datetime.now(TZ) + timedelta(seconds=20),
