@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { SyncOutlined } from '@ant-design/icons'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Alert, App, Button, Empty, Input, Pagination, Space, Spin, Switch, Typography } from 'antd'
 import {
@@ -45,22 +45,20 @@ function DailyRecommendationPage() {
     const next: DailyRecommendationListParams = { page, limit: pageSize }
     if (kind) next.kind = kind
     if (keyword) next.keyword = keyword
-    if (hasChineseSub) next.has_chinese_sub = true
     return next
-  }, [kind, keyword, hasChineseSub, page, pageSize])
+  }, [kind, keyword, page, pageSize])
 
   const query = useQuery({
     queryKey: queryKeys.dailyRecommendations.list(params),
     queryFn: () => fetchDailyRecommendations(params),
-    placeholderData: (previous, previousQuery) => {
-      const previousParams = previousQuery?.queryKey[2] as DailyRecommendationListParams | undefined
-      return Boolean(previousParams?.has_chinese_sub) === hasChineseSub ? previous : undefined
-    },
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
   })
 
-  const rows = query.data?.rows ?? []
-  const counts = query.data?.counts ?? EMPTY_COUNTS
-  const allTotal = query.data?.all_total ?? query.data?.total ?? 0
+  const listData = hasChineseSub ? query.data?.subtitle_view : query.data
+  const rows = listData?.rows ?? []
+  const counts = listData?.counts ?? EMPTY_COUNTS
+  const allTotal = listData?.all_total ?? listData?.total ?? 0
   const selectedRows = useMemo(
     () => rows.filter((row) => selectedIds.includes(row.id)),
     [rows, selectedIds],
@@ -308,7 +306,7 @@ function DailyRecommendationPage() {
         />
       )}
 
-      <Spin spinning={query.isFetching}>
+      <Spin spinning={query.isFetching && (!query.data || query.isPlaceholderData)}>
         {rows.length > 0 ? (
           <div className={styles.grid}>
             {rows.map((row) => (
@@ -326,17 +324,17 @@ function DailyRecommendationPage() {
           </div>
         ) : !query.isLoading ? (
           <div className={styles.empty}>
-            <Empty description="暂无每日推荐数据，点击手动刷新获取 JavDB 首页推荐" />
+            <Empty description={hasChineseSub ? "暂无含中字磁链的推荐" : "暂无每日推荐数据，点击手动刷新获取 JavDB 首页推荐"} />
           </div>
         ) : null}
       </Spin>
 
-      {query.data && query.data.total > 0 && (
+      {listData && listData.total > 0 && (
         <div className={styles.pagination}>
           <Pagination
             current={page}
             pageSize={pageSize}
-            total={query.data.total}
+            total={listData.total}
             pageSizeOptions={[12, 24, 48, 96]}
             showSizeChanger
             showTotal={(total) => `共 ${total} 条`}

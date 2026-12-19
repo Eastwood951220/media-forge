@@ -44,7 +44,7 @@ export interface DailyRecommendationListParams {
 
 export type DailyRecommendationCounts = Record<DailyRecommendationKind, number>
 
-export interface DailyRecommendationListResponse {
+export interface DailyRecommendationPageData {
   rows: DailyRecommendation[]
   total: number
   all_total?: number
@@ -52,6 +52,10 @@ export interface DailyRecommendationListResponse {
   limit: number
   counts: DailyRecommendationCounts
   last_refreshed_at: string | null
+}
+
+export interface DailyRecommendationListResponse extends DailyRecommendationPageData {
+  subtitle_view?: DailyRecommendationPageData
 }
 
 export interface DailyRecommendationRefreshResponse {

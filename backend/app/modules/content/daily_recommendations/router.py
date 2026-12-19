@@ -60,6 +60,8 @@ def list_items(
             "last_refreshed_at": data["last_refreshed_at"],
         }
     )
+    if "subtitle_view" in data:
+        response["subtitle_view"] = data["subtitle_view"]
     return response
 
 

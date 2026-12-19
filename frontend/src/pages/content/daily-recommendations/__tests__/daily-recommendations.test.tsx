@@ -118,14 +118,15 @@ describe('DailyRecommendationPage', () => {
     expect(screen.getByRole('button', { name: /今日新种\s*1/ })).toBeInTheDocument()
   })
 
-  it('filters Chinese subtitles through the API and resets checked recommendations', async () => {
+  it('switches the prepared subtitle view without a second request and resets checked recommendations', async () => {
     const user = userEvent.setup()
-    const plain = { ...row, id: 'rec-2', code: 'PLAIN-002', title: '普通磁链', tags: ['含磁链'] }
-    vi.mocked(fetchDailyRecommendations).mockImplementation(async (params) => ({
+    const plain = { ...row, id: 'rec-2', code: 'PLAIN-002', title: '普通磁链', tags: ['含磁链', '中文字幕'] }
+    vi.mocked(fetchDailyRecommendations).mockResolvedValue({
       ...listResponse(),
-      rows: params.has_chinese_sub ? [row] : [row, plain],
-      total: params.has_chinese_sub ? 1 : 2,
-    } as never))
+      rows: [row, plain],
+      total: 2,
+      subtitle_view: { ...listResponse(), all_total: 1 },
+    } as never)
     renderPage()
     const toggle = screen.getByRole('switch', { name: '中文字幕' })
     expect(toggle).not.toBeChecked()
@@ -133,15 +134,13 @@ describe('DailyRecommendationPage', () => {
     expect(screen.getByText('已选 1 项')).toBeInTheDocument()
 
     await user.click(toggle)
-    await waitFor(() => expect(fetchDailyRecommendations).toHaveBeenLastCalledWith({
-      page: 1, limit: 24, has_chinese_sub: true,
-    }))
+    expect(fetchDailyRecommendations).toHaveBeenCalledTimes(1)
     expect(toggle).toBeChecked()
     await waitFor(() => expect(screen.queryByText('普通磁链')).not.toBeInTheDocument())
     expect(screen.getByText('已选 0 项')).toBeInTheDocument()
 
     await user.click(toggle)
-    await waitFor(() => expect(fetchDailyRecommendations).toHaveBeenLastCalledWith({ page: 1, limit: 24 }))
+    expect(fetchDailyRecommendations).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('普通磁链')).toBeInTheDocument()
   })
 

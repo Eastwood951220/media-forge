@@ -86,7 +86,7 @@ def _list_cache_key(
     return cache_key(
         "daily-recommendations",
         "list",
-        "three-day-v3",
+        "three-day-v4",
         current_day.isoformat(),
         kind or "all",
         quote(normalized_keyword, safe="") or "all",
@@ -475,11 +475,9 @@ def refresh_daily_recommendations(
 
 
 def _has_chinese_subtitle(tags: list[str] | None) -> bool:
-    # Match explicit Chinese-subtitle badges from the recommendation list.
-    # “含磁链” or a generic “含字幕” alone does not establish Chinese subtitles.
-    accepted = {"含中字磁链", "含中文字幕磁链", "含中字", "中字", "中文字幕", "含中文字幕", "中文简体字幕", "中文繁体字幕"}
+    # Only the explicit JavDB recommendation badge is included.
     return any(
-        isinstance(tag, str) and tag.strip().replace("鏈", "链").replace("簡", "简").replace("體", "体") in accepted
+        isinstance(tag, str) and tag.strip().replace("鏈", "链") == "含中字磁链"
         for tag in tags or []
     )
 
@@ -530,39 +528,43 @@ def list_daily_recommendations(
     labels_by_id = {row.id: _labels_for_day(row, current_day) for row in ordered}
     ordered = [row for row in ordered if labels_by_id[row.id]]
     refreshed = max((row.updated_at for row in ordered if row.updated_at is not None), default=None)
-    if has_chinese_sub:
-        ordered = [row for row in ordered if _has_chinese_subtitle(row.tags)]
-    counts = {label: 0 for label in DAILY_RECOMMENDATION_KINDS}
-    for row in ordered:
-        for kind_name in counts:
-            if _matches_kind(labels_by_id[row.id], kind_name):
-                counts[kind_name] += 1
-
-    needle = (keyword or "").strip().casefold()
-    filtered = []
-    for row in ordered:
-        if kind is not None and not _matches_kind(labels_by_id[row.id], kind):
-            continue
-        if needle:
-            haystack = f"{row.title or ''} {row.code or ''}".casefold()
-            if needle not in haystack:
-                continue
-        filtered.append(row)
-
-    total = len(filtered)
+    subtitle_rows = [row for row in ordered if _has_chinese_subtitle(row.tags)]
     safe_page = max(1, page)
     safe_limit = max(1, limit)
     start = (safe_page - 1) * safe_limit
-    page_rows = filtered[start : start + safe_limit]
-    result = {
-        "rows": [serialize_daily_recommendation(row, labels=labels_by_id[row.id]) for row in page_rows],
-        "total": total,
-        "all_total": len(ordered),
-        "page": safe_page,
-        "limit": safe_limit,
-        "counts": counts,
-        "last_refreshed_at": _iso(refreshed),
-    }
+    needle = (keyword or "").strip().casefold()
+
+    def build_view(view_rows: list[DailyRecommendation]) -> dict[str, Any]:
+        counts = {label: 0 for label in DAILY_RECOMMENDATION_KINDS}
+        for row in view_rows:
+            for kind_name in counts:
+                if _matches_kind(labels_by_id[row.id], kind_name):
+                    counts[kind_name] += 1
+        filtered = []
+        for row in view_rows:
+            if kind is not None and not _matches_kind(labels_by_id[row.id], kind):
+                continue
+            if needle and needle not in f"{row.title or ''} {row.code or ''}".casefold():
+                continue
+            filtered.append(row)
+        page_rows = filtered[start : start + safe_limit]
+        return {
+            "rows": [serialize_daily_recommendation(row, labels=labels_by_id[row.id]) for row in page_rows],
+            "total": len(filtered),
+            "all_total": len(view_rows),
+            "page": safe_page,
+            "limit": safe_limit,
+            "counts": counts,
+            "last_refreshed_at": _iso(refreshed),
+        }
+
+    if has_chinese_sub:
+        result = build_view(subtitle_rows)
+    else:
+        # The browser receives both paginated views from one database read.
+        # Toggling the switch on the current page needs no second request.
+        result = build_view(ordered)
+        result["subtitle_view"] = build_view(subtitle_rows)
     write_json(
         cache_key_value,
         result,

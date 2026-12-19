@@ -270,15 +270,19 @@ def test_daily_recommendations_chinese_subtitle_filter_composes_and_has_separate
     chinese = _seed_recommendation(code="SUB-001", labels=["today_new"], title="中文字幕", event_date=today, position=2)
     previous = _seed_recommendation(code="SUB-002", labels=["yesterday_first"], title="历史字幕", event_date=today - timedelta(days=2), position=1)
     with TestingSessionLocal() as db:
-        db.get(DailyRecommendation, plain).tags = ["含磁链", "无中字"]
+        db.get(DailyRecommendation, plain).tags = ["含磁链", "中文字幕", "无中字"]
         db.get(DailyRecommendation, chinese).tags = ["含中字磁鏈"]
-        db.get(DailyRecommendation, previous).tags = ["中文字幕"]
+        db.get(DailyRecommendation, previous).tags = ["含中字磁链"]
         db.commit()
 
     base = "/api/content/daily-recommendations"
     unfiltered = client.get(base, headers=headers, params={"limit": 1}).json()
     assert unfiltered["total"] == 3
     assert unfiltered["rows"][0]["code"] == "PLAIN-001"
+    # One response includes the exact-tag filtered view for immediate toggling.
+    assert unfiltered["subtitle_view"]["total"] == 2
+    assert unfiltered["subtitle_view"]["rows"][0]["code"] == "SUB-001"
+    assert unfiltered["subtitle_view"]["counts"]["day_before_yesterday"] == 1
 
     filtered = client.get(base, headers=headers, params={"limit": 1, "has_chinese_sub": True}).json()
     assert filtered["total"] == filtered["all_total"] == 2
@@ -291,4 +295,6 @@ def test_daily_recommendations_chinese_subtitle_filter_composes_and_has_separate
     }).json()
     assert older["total"] == 1
     assert older["rows"][0]["code"] == "SUB-002"
+    page2 = client.get(base, headers=headers, params={"limit": 1, "page": 2}).json()
+    assert page2["subtitle_view"]["rows"][0]["code"] == "SUB-002"
     assert client.get(base, headers=headers, params={"limit": 1}).json()["total"] == 3
