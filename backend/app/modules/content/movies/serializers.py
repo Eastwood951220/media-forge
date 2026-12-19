@@ -68,6 +68,43 @@ def movie_storage_locations(
     return locations
 
 
+def movie_source_tasks(movie: Movie, db: Session | None) -> list[dict]:
+    if db is None:
+        return []
+
+    task_ids: list[uuid.UUID] = []
+    seen: set[str] = set()
+    for raw_task_id in movie.source_task_ids or []:
+        try:
+            task_id = raw_task_id if isinstance(raw_task_id, uuid.UUID) else uuid.UUID(str(raw_task_id))
+        except (TypeError, ValueError):
+            continue
+        key = str(task_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        task_ids.append(task_id)
+    if not task_ids:
+        return []
+
+    from backend.app.models.crawl_task import CrawlTask
+
+    rows = (
+        db.query(CrawlTask.id, CrawlTask.name, CrawlTask.is_system)
+        .filter(CrawlTask.id.in_(task_ids))
+        .all()
+    )
+    by_id = {
+        str(task_id): {
+            "id": str(task_id),
+            "name": name or "",
+            "is_system": bool(is_system),
+        }
+        for task_id, name, is_system in rows
+    }
+    return [by_id[str(task_id)] for task_id in task_ids if str(task_id) in by_id]
+
+
 def serialize_movie(
     movie: Movie,
     *,
@@ -76,6 +113,7 @@ def serialize_movie(
     storage_location_map: dict[str, list[str]] | None = None,
     include_raw_detail: bool = True,
     include_source_task_url_ids: bool = True,
+    include_source_tasks: bool = False,
     jellyfin_snapshot_valid: bool = True,
 ) -> dict:
     """Serialize a movie.
@@ -119,6 +157,10 @@ def serialize_movie(
     }
     if include_source_task_url_ids:
         payload["source_task_url_ids"] = [str(tid) for tid in (movie.source_task_url_ids or [])]
+    if include_source_tasks:
+        source_tasks = movie_source_tasks(movie, db)
+        payload["source_tasks"] = source_tasks
+        payload["source_task_names"] = [task["name"] for task in source_tasks]
     if include_raw_detail:
         payload["raw_detail"] = movie.raw_detail or {}
     if include_magnets:

@@ -211,7 +211,12 @@ def get_movie(movie_id: uuid.UUID, _current_user: CurrentUser, db: Session = Dep
     movie = db.query(Movie).options(selectinload(Movie.magnets)).filter(Movie.id == movie_id).first()
     if movie is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Movie not found")
-    return success(data=serialize_movie(movie, include_magnets=True, db=db))
+    return success(data=serialize_movie(
+        movie,
+        include_magnets=True,
+        include_source_tasks=True,
+        db=db,
+    ))
 
 
 @router.get("/{movie_id}/scraped-cover")
