@@ -76,14 +76,22 @@ def test_list_daily_recommendations_filters_and_returns_counts(
         position=2,
     )
 
+    _seed_recommendation(
+        code="CCC-003",
+        labels=["yesterday_new"],
+        title="前日新作",
+        event_date=today - timedelta(days=2),
+        position=1,
+    )
     response = client.get("/api/content/daily-recommendations", headers=headers)
 
     assert response.status_code == 200
     body = response.json()
-    assert body["total"] == 2
-    assert [row["code"] for row in body["rows"]] == ["AAA-001", "BBB-002"]
+    assert body["total"] == 3
+    assert [row["code"] for row in body["rows"]] == ["AAA-001", "BBB-002", "CCC-003"]
     assert body["counts"]["today_new"] == 1
     assert body["counts"]["yesterday_first"] == 1
+    assert body["counts"]["day_before_yesterday"] == 1
     assert body["last_refreshed_at"] is not None
     assert body["rows"][0]["label_texts"] == ["今日新种"]
 
@@ -93,6 +101,13 @@ def test_list_daily_recommendations_filters_and_returns_counts(
     )
     assert filtered.status_code == 200
     assert [row["code"] for row in filtered.json()["rows"]] == ["BBB-002"]
+
+    previous = client.get(
+        "/api/content/daily-recommendations?kind=day_before_yesterday", headers=headers,
+    )
+    assert previous.status_code == 200
+    assert [row["code"] for row in previous.json()["rows"]] == ["CCC-003"]
+    assert previous.json()["rows"][0]["label_texts"] == ["前日新种"]
 
     searched = client.get(
         "/api/content/daily-recommendations?keyword=AAA",

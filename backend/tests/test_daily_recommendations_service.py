@@ -44,7 +44,7 @@ def _make_row(**overrides) -> DailyRecommendation:
     return DailyRecommendation(**defaults)
 
 
-def test_rollover_moves_todays_labels_to_yesterday_and_deactivates_older_rows(db_session) -> None:
+def test_rollover_moves_labels_and_keeps_previous_two_days(db_session) -> None:
     today = date(2026, 12, 19)
     yesterday = today - timedelta(days=1)
     today_row = _make_row(event_date=today, labels=["today_new"])
@@ -56,14 +56,14 @@ def test_rollover_moves_todays_labels_to_yesterday_and_deactivates_older_rows(db
     result = rollover_recommendations(db_session, today=today)
     db_session.expire_all()
 
-    assert result["transformed"] == 1
+    assert result["transformed"] == 2
     assert db_session.get(DailyRecommendation, today_row.id).labels == ["today_new"]
     rolled = db_session.get(DailyRecommendation, yesterday_row.id)
     assert rolled.labels == ["yesterday_new", "yesterday_first"]
     assert rolled.is_active is True
     old = db_session.get(DailyRecommendation, older_row.id)
-    assert old.labels == []
-    assert old.is_active is False
+    assert old.labels == ["day_before_yesterday_new"]
+    assert old.is_active is True
 
     second = rollover_recommendations(db_session, today=today)
     assert second["transformed"] == 0
@@ -125,7 +125,13 @@ def test_refresh_upserts_reconciles_prunes_and_preserves_saved_state(db_session)
         is_active=False,
         event_date=today - timedelta(days=3),
     )
-    db_session.add_all([existing, stale, expired])
+    retained = _make_row(
+        source_url="https://javdb.com/v/history111",
+        code="HISTORY-001",
+        labels=["yesterday_first"],
+        event_date=today - timedelta(days=2),
+    )
+    db_session.add_all([existing, stale, expired, retained])
     db_session.commit()
 
     items = [
@@ -195,7 +201,10 @@ def test_refresh_upserts_reconciles_prunes_and_preserves_saved_state(db_session)
         "https://javdb.com/v/aaa111",
         "https://javdb.com/v/bbb222",
         "https://javdb.com/v/ccc333",
+        "https://javdb.com/v/history111",
     }
+    assert by_url["https://javdb.com/v/history111"].labels == ["day_before_yesterday_first"]
+    assert by_url["https://javdb.com/v/history111"].is_active is True
     updated = by_url["https://javdb.com/v/aaa111"]
     assert updated.title == "新标题"
     assert updated.movie_id == movie.id
@@ -338,3 +347,31 @@ def test_save_and_store_creates_one_storage_task_for_selected_movies(db_session,
     assert result["storage_task"]["id"] == str(task_id)
     stored_row = db_session.get(DailyRecommendation, row.id)
     assert stored_row.storage_task_id == task_id
+
+
+def test_previous_two_days_list_restores_legacy_inactive_rows_and_filters_before_pagination(db_session):
+    today = date(2026, 12, 19)
+    current = _make_row(event_date=today, code="NEW-001", position=1)
+    legacy = _make_row(event_date=today - timedelta(days=2), code="OLD-001", labels=[],
+                       tags=["含磁链", "昨日首种"], is_active=False, position=1)
+    unknown = _make_row(event_date=today - timedelta(days=2), code="OLD-002", labels=[],
+                        tags=["含磁链"], is_active=False, position=2)
+    expired = _make_row(event_date=today - timedelta(days=3), code="STALE-001", position=1)
+    db_session.add_all([current, legacy, unknown, expired])
+    db_session.commit()
+
+    result = service.list_daily_recommendations(db_session, today=today)
+    assert [row["code"] for row in result["rows"]] == ["NEW-001", "OLD-001", "OLD-002"]
+    assert result["counts"]["day_before_yesterday"] == 2
+    assert result["rows"][1]["labels"] == ["day_before_yesterday_first"]
+    assert "前日首种" in result["rows"][1]["tags"]
+    assert "昨日首种" not in result["rows"][1]["tags"]
+    assert result["rows"][2]["labels"] == ["day_before_yesterday"]
+    filtered = service.list_daily_recommendations(db_session, today=today, kind="day_before_yesterday", page=2, limit=1)
+    assert filtered["total"] == 2
+    assert filtered["rows"][0]["code"] == "OLD-002"
+
+    rollover_recommendations(db_session, today=today)
+    assert legacy.is_active and legacy.labels == ["day_before_yesterday_first"]
+    assert unknown.is_active and unknown.labels == ["day_before_yesterday"]
+    assert not expired.is_active

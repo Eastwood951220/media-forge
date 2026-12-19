@@ -11,6 +11,7 @@ export type {
   DailyRecommendation,
   DailyRecommendationCounts,
   DailyRecommendationKind,
+  DailyRecommendationLabel,
   DailyRecommendationListParams,
   DailyRecommendationListResponse,
   DailyRecommendationRefreshResponse,

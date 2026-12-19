@@ -3,6 +3,11 @@ export type DailyRecommendationKind =
   | 'today_first'
   | 'yesterday_new'
   | 'yesterday_first'
+  | 'day_before_yesterday'
+
+export type DailyRecommendationLabel = DailyRecommendationKind
+  | 'day_before_yesterday_new'
+  | 'day_before_yesterday_first'
 
 export interface DailyRecommendation {
   id: string
@@ -15,7 +20,7 @@ export interface DailyRecommendation {
   rating_count: number
   release_date: string | null
   tags: string[]
-  labels: DailyRecommendationKind[]
+  labels: DailyRecommendationLabel[]
   label_texts: string[]
   event_date: string
   fetched_date: string

@@ -2,7 +2,7 @@ import { StarFilled } from '@ant-design/icons'
 import { Button, Checkbox, Space, Tag, Tooltip } from 'antd'
 import type {
   DailyRecommendation,
-  DailyRecommendationKind,
+  DailyRecommendationLabel,
 } from '@/api/content/dailyRecommendations/types'
 import { BlurredImage } from '@/components/BlurredImage'
 import {
@@ -35,7 +35,7 @@ export function RecommendationCard({
 }: RecommendationCardProps) {
   const badges = row.tags.length
     ? row.tags
-    : row.labels.map((label: DailyRecommendationKind) => KIND_LABELS[label])
+    : row.labels.map((label: DailyRecommendationLabel) => KIND_LABELS[label])
   const updateMagnets = isMagnetUpdateRecommendation(row)
 
   return (

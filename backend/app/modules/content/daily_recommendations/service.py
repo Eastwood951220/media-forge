@@ -43,21 +43,22 @@ DAILY_RECOMMENDATION_KINDS = (
     "today_first",
     "yesterday_new",
     "yesterday_first",
+    "day_before_yesterday",
 )
 DAILY_RECOMMENDATION_LABEL_TEXTS = {
     "today_new": "今日新种",
     "today_first": "今日首种",
     "yesterday_new": "昨日新种",
     "yesterday_first": "昨日首种",
+    "day_before_yesterday": "前日推荐",
+    "day_before_yesterday_new": "前日新种",
+    "day_before_yesterday_first": "前日首种",
 }
 _TODAY_LABELS = {"today_new", "today_first"}
-_MAGNET_UPDATE_LABELS = {"today_new", "yesterday_new"}
-_ROLLOVER_LABEL_MAP = {
-    "today_new": "yesterday_new",
-    "today_first": "yesterday_first",
-    "yesterday_new": "yesterday_new",
-    "yesterday_first": "yesterday_first",
-}
+_MAGNET_UPDATE_LABELS = {"today_new", "yesterday_new", "day_before_yesterday_new"}
+_SOURCE_LABELS = {"today_new", "today_first", "yesterday_new", "yesterday_first"}
+_TAG_LABELS = {text: label for label, text in DAILY_RECOMMENDATION_LABEL_TEXTS.items()}
+_TAG_LABELS.update({label: label for label in DAILY_RECOMMENDATION_LABEL_TEXTS})
 
 _refresh_lock = threading.Lock()
 _LIST_CACHE_PREFIX = cache_key("daily-recommendations", "list")
@@ -83,6 +84,7 @@ def _list_cache_key(
     return cache_key(
         "daily-recommendations",
         "list",
+        "three-day-v2",
         current_day.isoformat(),
         kind or "all",
         quote(normalized_keyword, safe="") or "all",
@@ -150,8 +152,41 @@ def _iso(value: Any) -> str | None:
     return str(value)
 
 
-def serialize_daily_recommendation(row: DailyRecommendation) -> dict[str, Any]:
-    labels = [label for label in (row.labels or []) if label in DAILY_RECOMMENDATION_KINDS]
+def _labels_for_day(row: DailyRecommendation, current_day: date) -> list[str]:
+    age = (current_day - row.event_date).days
+    if age < 0 or age >= RECOMMENDATION_RETENTION_DAYS:
+        return []
+    labels = [label for label in (row.labels or []) if label in DAILY_RECOMMENDATION_LABEL_TEXTS]
+    if not labels:
+        # Older versions removed labels at age two, but retained original JavDB tags.
+        labels = [
+            _TAG_LABELS[tag.replace("種", "种")]
+            for tag in (row.tags or [])
+            if isinstance(tag, str) and tag.replace("種", "种") in _TAG_LABELS
+        ]
+    if age == 0:
+        return list(dict.fromkeys(label for label in labels if label in _SOURCE_LABELS))
+    prefix = "yesterday" if age == 1 else "day_before_yesterday"
+    mapped = [
+        f"{prefix}_{label.rsplit('_', 1)[-1]}"
+        for label in labels if label.endswith(("_new", "_first"))
+    ]
+    return list(dict.fromkeys(mapped)) or (["day_before_yesterday"] if age == 2 else [])
+
+
+def _matches_kind(labels: list[str], kind: str) -> bool:
+    if kind == "day_before_yesterday":
+        return any(label.startswith("day_before_yesterday") for label in labels)
+    return kind in labels
+
+
+def serialize_daily_recommendation(row: DailyRecommendation, *, labels: list[str] | None = None) -> dict[str, Any]:
+    labels = labels if labels is not None else [
+        label for label in (row.labels or []) if label in DAILY_RECOMMENDATION_LABEL_TEXTS
+    ]
+    label_texts = [DAILY_RECOMMENDATION_LABEL_TEXTS[label] for label in labels]
+    tags = [tag for tag in (row.tags or []) if isinstance(tag, str) and tag.replace("種", "种") not in _TAG_LABELS]
+    tags = list(dict.fromkeys([*tags, *label_texts]))
     return {
         "id": str(row.id),
         "source_key": row.source_key,
@@ -162,9 +197,9 @@ def serialize_daily_recommendation(row: DailyRecommendation) -> dict[str, Any]:
         "rating": float(row.rating) if row.rating is not None else None,
         "rating_count": int(row.rating_count or 0),
         "release_date": _iso(row.release_date),
-        "tags": list(row.tags or []),
+        "tags": tags,
         "labels": labels,
-        "label_texts": [DAILY_RECOMMENDATION_LABEL_TEXTS[label] for label in labels],
+        "label_texts": label_texts,
         "event_date": _iso(row.event_date),
         "fetched_date": _iso(row.fetched_date),
         "page_number": int(row.page_number or 1),
@@ -184,9 +219,8 @@ def rollover_recommendations(
     today: date | None = None,
     commit: bool = True,
 ) -> dict[str, int]:
-    """Turn today's labels into yesterday's and deactivate stale labels."""
+    """Keep the previous two days visible and deactivate only older rows."""
     current_day = today or local_today()
-    yesterday = current_day - timedelta(days=1)
     transformed = 0
     deactivated = 0
 
@@ -195,22 +229,17 @@ def rollover_recommendations(
     ).all()
     for row in rows:
         old_labels = list(row.labels or [])
-        if row.event_date == yesterday:
-            if any(label in _TODAY_LABELS for label in old_labels):
+        mapped = _labels_for_day(row, current_day)
+        if mapped:
+            if mapped != old_labels or not row.is_active:
                 transformed += 1
-            mapped: list[str] = []
-            for label in old_labels:
-                next_label = _ROLLOVER_LABEL_MAP.get(label)
-                if next_label and next_label not in mapped:
-                    mapped.append(next_label)
             row.labels = mapped
-            row.is_active = bool(mapped)
-            continue
-
-        if old_labels or row.is_active:
-            deactivated += 1
-        row.labels = []
-        row.is_active = False
+            row.is_active = True
+        else:
+            if old_labels or row.is_active:
+                deactivated += 1
+            row.labels = []
+            row.is_active = False
 
     if commit:
         db.commit()
@@ -246,7 +275,7 @@ def _normalize_fetched_item(item: dict[str, Any], today: date) -> dict[str, Any]
     labels = [
         label
         for label in (item.get("labels") or [])
-        if isinstance(label, str) and label in DAILY_RECOMMENDATION_KINDS
+        if isinstance(label, str) and label in _SOURCE_LABELS
     ]
     if not labels:
         return None
@@ -469,28 +498,32 @@ def list_daily_recommendations(
     cutoff = current_day - timedelta(days=RECOMMENDATION_RETENTION_DAYS - 1)
     rows = db.scalars(
         select(DailyRecommendation).where(
-            DailyRecommendation.is_active.is_(True),
+            or_(DailyRecommendation.is_active.is_(True), DailyRecommendation.event_date == cutoff),
             DailyRecommendation.event_date >= cutoff,
+            DailyRecommendation.event_date <= current_day,
         )
     ).all()
     ordered = sorted(
         rows,
         key=lambda row: (
+            row.event_date == cutoff,
             row.position if row.position and row.position > 0 else 10**9,
             str(row.id),
         ),
     )
 
+    labels_by_id = {row.id: _labels_for_day(row, current_day) for row in ordered}
+    ordered = [row for row in ordered if labels_by_id[row.id]]
     counts = {label: 0 for label in DAILY_RECOMMENDATION_KINDS}
     for row in ordered:
-        for label in row.labels or []:
-            if label in counts:
-                counts[label] += 1
+        for kind_name in counts:
+            if _matches_kind(labels_by_id[row.id], kind_name):
+                counts[kind_name] += 1
 
     needle = (keyword or "").strip().casefold()
     filtered = []
     for row in ordered:
-        if kind is not None and kind not in (row.labels or []):
+        if kind is not None and not _matches_kind(labels_by_id[row.id], kind):
             continue
         if needle:
             haystack = f"{row.title or ''} {row.code or ''}".casefold()
@@ -508,7 +541,7 @@ def list_daily_recommendations(
         default=None,
     )
     result = {
-        "rows": [serialize_daily_recommendation(row) for row in page_rows],
+        "rows": [serialize_daily_recommendation(row, labels=labels_by_id[row.id]) for row in page_rows],
         "total": total,
         "all_total": len(ordered),
         "page": safe_page,
@@ -600,7 +633,7 @@ def save_daily_recommendations(
                 and row.movie_id is not None
                 and any(
                     label in _MAGNET_UPDATE_LABELS
-                    for label in (row.labels or [])
+                    for label in (row.labels or _labels_for_day(row, local_today(now)))
                 )
             )
 

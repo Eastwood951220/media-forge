@@ -50,7 +50,7 @@ function listResponse(overrides: Partial<typeof row> = {}) {
     total: 1,
     page: 1,
     limit: 24,
-    counts: { today_new: 1, today_first: 2, yesterday_new: 0, yesterday_first: 0 },
+    counts: { today_new: 1, today_first: 2, yesterday_new: 0, yesterday_first: 0, day_before_yesterday: 0 },
     last_refreshed_at: '2026-12-19T08:30:00+08:00',
   }
 }
@@ -110,6 +110,24 @@ describe('DailyRecommendationPage', () => {
       'https://javdb.com/v/abc111',
     )
     expect(screen.getByRole('button', { name: /今日新种\s*1/ })).toBeInTheDocument()
+  })
+
+  it('renders and filters 前日推荐 and preserves the magnet update action', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchDailyRecommendations).mockResolvedValue({
+      ...listResponse(),
+      counts: { today_new: 0, today_first: 0, yesterday_new: 0, yesterday_first: 0, day_before_yesterday: 1 },
+      rows: [{ ...row, labels: ['day_before_yesterday_new'], label_texts: ['前日新种'],
+        tags: ['含中字磁链', '前日新种'], saved: true, movie_id: 'movie-1' }],
+    } as never)
+    renderPage()
+    const card = await screen.findByTestId('recommendation-card')
+    expect(within(card).getByText('前日新种')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '更新磁链' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: /前日推荐\s*1/ }))
+    await waitFor(() => expect(fetchDailyRecommendations).toHaveBeenCalledWith({
+      kind: 'day_before_yesterday', page: 1, limit: 24,
+    }))
   })
 
   it('saves one card and refreshes the list', async () => {

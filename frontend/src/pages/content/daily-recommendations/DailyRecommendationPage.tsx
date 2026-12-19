@@ -190,7 +190,7 @@ function DailyRecommendationPage() {
             每日推荐
           </Typography.Title>
           <Typography.Text type="secondary">
-            自动同步 JavDB 首页的今日新种、今日首种、昨日新种、昨日首种，最多保留 3 天数据。
+            自动同步 JavDB 首页的今日、昨日新种和首种，同时展示已保留的前日推荐，最多保留 3 天数据。
           </Typography.Text>
         </div>
         <Space wrap>
@@ -223,7 +223,7 @@ function DailyRecommendationPage() {
               onClick={() => handleKindChange(option)}
             >
               {KIND_LABELS[option]}
-              <span className={styles.kindCount}>{counts[option]}</span>
+              <span className={styles.kindCount}>{counts[option] ?? 0}</span>
             </Button>
           ))}
         </Space>
