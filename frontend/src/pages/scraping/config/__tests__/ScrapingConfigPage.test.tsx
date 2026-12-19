@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useJellyfinRefreshStore } from '@/stores/useJellyfinRefreshStore'
 import { App as AntApp } from 'antd'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -101,7 +102,7 @@ describe('ScrapingConfigPage', () => {
     vi.mocked(listJellyfinLibraries).mockResolvedValue([{ Name: '日本', ItemId: 'lib-1', Locations: ['/media'] }])
     vi.mocked(getJellyfinWatchStatus).mockResolvedValue({ status: 'success', last_success_at: '2026-10-30T09:20:00', last_attempt_at: '2026-10-30T09:20:00', last_error: null })
     vi.mocked(testJellyfinConnection).mockResolvedValue({ library_count: 1, root_user_id: 'root-id' })
-    vi.mocked(refreshJellyfinLibraries).mockResolvedValue({ libraries: [{ library_id: 'lib-1', name: '日本', accepted: true, error: null }] })
+    vi.mocked(refreshJellyfinLibraries).mockResolvedValue({ libraries: [{ library_id: 'lib-1', name: '日本', accepted: true, error: null }], membership: { total_count: 1, matched_count: 1, ambiguous_count: 0, synced_at: '2026-10-30T09:20:00' } })
     vi.mocked(syncJellyfinWatch).mockResolvedValue({ total_count: 1, matched_count: 1, ambiguous_count: 0, synced_at: '2026-10-30T09:20:00' })
   })
 
@@ -118,15 +119,18 @@ describe('ScrapingConfigPage', () => {
     expect(await screen.findByLabelText('Jellyfin 服务地址')).toHaveValue('http://jellyfin:8096')
     expect(screen.getByText('Jellyfin API Key 已配置: ************5678')).toBeInTheDocument()
     expect(await screen.findByText('/media')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '手动刷新影视库' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '立即同步观看状态' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '刷新影视库' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '同步观看状态' })).toBeInTheDocument()
   })
 
   it('saves Jellyfin settings before manually refreshing libraries', async () => {
+    const revision = useJellyfinRefreshStore.getState().revision
     renderPage()
     await screen.findByLabelText('Jellyfin 服务地址')
-    fireEvent.click(screen.getByRole('button', { name: '手动刷新影视库' }))
+    fireEvent.click(screen.getByRole('button', { name: '刷新影视库' }))
     await waitFor(() => expect(refreshJellyfinLibraries).toHaveBeenCalledOnce())
+    await waitFor(() => expect(useJellyfinRefreshStore.getState().revision).toBe(revision + 1))
+    expect(syncJellyfinWatch).not.toHaveBeenCalled()
     expect(vi.mocked(updateScrapingConfig).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(refreshJellyfinLibraries).mock.invocationCallOrder[0],
     )

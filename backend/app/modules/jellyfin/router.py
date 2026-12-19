@@ -1,11 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from pathlib import Path
 
 from backend.app.core.dependencies import CurrentUser, get_db
 from backend.app.modules.jellyfin.client import JellyfinClient, JellyfinError
-from backend.app.modules.jellyfin.sync import config_fingerprint, get_sync_state, sync_jellyfin_watch_state
-from backend.app.modules.jellyfin.refresh import refresh_libraries_for_paths, snapshot_strm_files
+from backend.app.modules.jellyfin.sync import config_fingerprint, get_sync_state, sync_jellyfin_watch_state, sync_jellyfin_library_membership
+from backend.app.modules.jellyfin.refresh import refresh_configured_libraries
 from backend.app.modules.scraping.config import ScrapingConfigService
 from shared.schemas.common import success
 
@@ -49,16 +48,17 @@ def get_library_snapshot(_current_user: CurrentUser, db: Session = Depends(get_d
 
 
 @router.post("/libraries/refresh")
-def refresh_libraries(_current_user: CurrentUser) -> dict:
+def refresh_libraries(_current_user: CurrentUser, db: Session = Depends(get_db)) -> dict:
     config = ScrapingConfigService().get_raw_config()
-    root = Path(str(config.get("scrape_root") or ""))
-    if not root.is_dir():
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="刮削目录不可用")
     try:
-        results = refresh_libraries_for_paths(config, snapshot_strm_files(root).keys())
-        return success(data={"libraries": [item.to_dict() for item in results]})
+        client = configured_client()
+        results = refresh_configured_libraries(config, client=client)
+        membership = sync_jellyfin_library_membership(db, client, fingerprint=config_fingerprint(config))
+        return success(data={"libraries": [item.to_dict() for item in results], "membership": membership.to_dict()})
     except JellyfinError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.post("/watch/sync")

@@ -5,6 +5,7 @@ import type { PropsWithChildren } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchMovies } from '@/api/movie'
 import { useMovieList } from '../hooks/useMovieList'
+import { useJellyfinRefreshStore } from '@/stores/useJellyfinRefreshStore'
 
 vi.mock('@/api/movie', () => ({
   fetchMovies: vi.fn(),
@@ -33,6 +34,17 @@ describe('useMovieList', () => {
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.data).toEqual({ items: [], total: 0 })
     expect(fetchMovies).toHaveBeenCalledWith(expect.objectContaining({ search: 'abc', page: 1 }))
+  })
+
+  it('reloads the whole movie page when Jellyfin library membership changes', async () => {
+    vi.mocked(fetchMovies).mockResolvedValueOnce({ items: [], total: 0 } as never)
+      .mockResolvedValue({ items: [{ _id: 'movie', jellyfin_library_name: '库一' }], total: 1 } as never)
+    const { result } = renderHook(() => useMovieList({ jellyfin_library_id: 'lib' } as never), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    act(() => useJellyfinRefreshStore.getState().notify())
+    await waitFor(() => expect(result.current.data.total).toBe(1))
+    expect(fetchMovies).toHaveBeenLastCalledWith(expect.objectContaining({ jellyfin_library_id: 'lib' }))
+    expect(result.current.data.items[0].jellyfin_library_name).toBe('库一')
   })
 
   it('loads movies when filters transition from not ready to empty filters', async () => {

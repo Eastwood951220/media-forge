@@ -251,3 +251,25 @@ def test_sync_and_movie_list_include_library(client, auth_headers, db_session):
     db_session.refresh(movie)
     assert movie.jellyfin_library_id is None
     assert movie.jellyfin_library_name is None
+
+
+def test_library_membership_refresh_clears_missing_libraries_and_preserves_watch_snapshot(db_session):
+    from backend.app.modules.jellyfin.sync import sync_jellyfin_library_membership, LIBRARY_SYNC_STATE_ID
+
+    movie = _movie(db_session, "B-002", "/media/B-002")
+    movie.jellyfin_library_id = "old-library"
+    movie.jellyfin_library_name = "Old"
+    movie.jellyfin_item_id = "old-item"
+    movie.jellyfin_watch_status = "played"
+    db_session.commit()
+
+    jf = FakeJellyfin({0: {"Items": [], "TotalRecordCount": 0}})
+    result = sync_jellyfin_library_membership(db_session, jf, fingerprint="library-only")
+    db_session.refresh(movie)
+    assert result.matched_count == 0
+    assert movie.jellyfin_library_id is None
+    assert movie.jellyfin_library_name is None
+    assert movie.jellyfin_item_id == "old-item"
+    assert movie.jellyfin_watch_status == "played"
+    assert db_session.get(JellyfinSyncState, 1) is None
+    assert db_session.get(JellyfinSyncState, LIBRARY_SYNC_STATE_ID).config_fingerprint == "library-only"

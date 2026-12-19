@@ -1,3 +1,4 @@
+import { useJellyfinRefreshStore } from '@/stores/useJellyfinRefreshStore'
 import { useEffect, useMemo, useRef } from 'react'
 import { useRouterState } from '@tanstack/react-router'
 import { Button, Dropdown, Space } from 'antd'
@@ -29,6 +30,8 @@ function MovieListPage() {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const isActive = pathname === '/content/movies'
   const wasActiveRef = useRef(isActive)
+  const jellyfinRevision = useJellyfinRefreshStore((state) => state.revision)
+  const lastActiveJellyfinRevision = useRef(jellyfinRevision)
   const configHook = useMovieFilterConfig()
   const filterConfig = useMemo(
     () => configHook.config as Record<string, FilterItemConfig>,
@@ -44,7 +47,7 @@ function MovieListPage() {
     [listReady, filters.requestParams],
   )
   const list = useMovieList(effectiveParams)
-  const { refreshStorageFields } = list
+  const { refreshStorageFields, reload } = list
   const detail = useMovieDetail()
   const push = useStoragePush(list.reload)
   const storageIndex = useMovieStorageIndexActions({ reload: list.reload })
@@ -71,10 +74,12 @@ function MovieListPage() {
 
   useEffect(() => {
     if (isActive && !wasActiveRef.current && listReady) {
-      void refreshStorageFields()
+      if (lastActiveJellyfinRevision.current !== jellyfinRevision) void reload()
+      else void refreshStorageFields()
     }
+    if (isActive) lastActiveJellyfinRevision.current = jellyfinRevision
     wasActiveRef.current = isActive
-  }, [isActive, listReady, refreshStorageFields])
+  }, [isActive, listReady, refreshStorageFields, reload, jellyfinRevision])
 
   const columns = useMemo(
     () => createMovieColumns({

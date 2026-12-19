@@ -23,7 +23,7 @@ from backend.app.modules.content.movies.queries import (
 from backend.app.modules.content.movies.schemas import MovieDeleteRequest, MovieMagnetRefreshRequest, MovieStorageSyncRequest
 from backend.app.modules.content.movies.serializers import build_movie_storage_location_map, serialize_movie
 from backend.app.modules.content.movies.storage_status import normalized_movie_storage_status
-from backend.app.modules.jellyfin.sync import library_snapshot_valid
+from backend.app.modules.jellyfin.sync import library_snapshot_valid, watch_snapshot_valid
 from backend.app.modules.scraping.config import ScrapingConfigService
 from backend.app.modules.scraping.images import _fetch_artwork
 from backend.app.modules.scraping.paths import cloud_to_local
@@ -93,8 +93,11 @@ def list_movies(
     jellyfin_last_played_from: str | None = Query(default=None),
     jellyfin_last_played_to: str | None = Query(default=None),
 ) -> dict:
-    jellyfin_snapshot_valid = library_snapshot_valid(db)
-    if (jellyfin_library_id or jellyfin_watch_status or jellyfin_last_played_from or jellyfin_last_played_to) and not jellyfin_snapshot_valid:
+    jellyfin_library_valid = library_snapshot_valid(db)
+    jellyfin_watch_valid = watch_snapshot_valid(db)
+    if (jellyfin_library_id and not jellyfin_library_valid) or (
+        (jellyfin_watch_status or jellyfin_last_played_from or jellyfin_last_played_to) and not jellyfin_watch_valid
+    ):
         return paginated(rows=[], total=0)
     search_text = search or keyword
     rows, total = list_movies_page(
@@ -145,7 +148,8 @@ def list_movies(
                 storage_location_map=storage_location_map,
                 include_raw_detail=False,
                 include_source_task_url_ids=False,
-                jellyfin_snapshot_valid=jellyfin_snapshot_valid,
+                jellyfin_snapshot_valid=jellyfin_watch_valid,
+                jellyfin_library_valid=jellyfin_library_valid,
             )
             for movie in rows
         ],
@@ -212,7 +216,8 @@ def get_movie(movie_id: uuid.UUID, _current_user: CurrentUser, db: Session = Dep
         include_magnets=True,
         include_source_tasks=True,
         db=db,
-        jellyfin_snapshot_valid=library_snapshot_valid(db),
+        jellyfin_snapshot_valid=watch_snapshot_valid(db),
+        jellyfin_library_valid=library_snapshot_valid(db),
     ))
 
 

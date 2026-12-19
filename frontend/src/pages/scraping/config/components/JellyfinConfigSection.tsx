@@ -2,6 +2,7 @@ import { SavedSecretInput } from '@/components/common'
 import { revealScrapingSecret } from '@/api/scraping/scrapingConfig'
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useJellyfinRefreshStore } from '@/stores/useJellyfinRefreshStore'
 import { Alert, App, Button, Card, Checkbox, Form, Input, Segmented, Space, Switch, Tag, Typography } from 'antd'
 import {
   getJellyfinWatchStatus,
@@ -46,6 +47,14 @@ export default function JellyfinConfigSection({ configured, maskedKey, save }: P
     if (configured) void load()
   }, [configured, load])
 
+  const refreshLists = () => {
+    void queryClient.invalidateQueries({ queryKey: ['jellyfin', 'librarySnapshot'] })
+    void queryClient.invalidateQueries({ queryKey: ['scrapingTasks'] })
+    void queryClient.invalidateQueries({ queryKey: ['crawlerTasks'] })
+    void queryClient.invalidateQueries({ queryKey: ['movies'] })
+    useJellyfinRefreshStore.getState().notify()
+  }
+
   const action = async (kind: string) => {
     setBusy(kind)
     try {
@@ -55,15 +64,14 @@ export default function JellyfinConfigSection({ configured, maskedKey, save }: P
         message.success(`连接成功，发现 ${result.library_count} 个影视库`)
       } else if (kind === 'refresh') {
         const result = await refreshJellyfinLibraries()
+        refreshLists()
         const failed = result.libraries.filter((item) => !item.accepted)
-        if (failed.length) message.error(`${failed.length} 个影视库刷新失败`)
-        else message.success(`已触发 ${result.libraries.length} 个影视库刷新`)
+        const synced = `已同步 ${result.membership.matched_count} 部电影的影视库归属`
+        if (failed.length) message.warning(`${failed.length} 个影视库刷新失败；${synced}`)
+        else message.success(`已触发 ${result.libraries.length} 个影视库刷新；${synced}`)
       } else {
         const result = await syncJellyfinWatch()
-        void queryClient.invalidateQueries({ queryKey: ['jellyfin', 'librarySnapshot'] })
-        void queryClient.invalidateQueries({ queryKey: ['scrapingTasks'] })
-        void queryClient.invalidateQueries({ queryKey: ['crawlerTasks'] })
-        void queryClient.invalidateQueries({ queryKey: ['movies'] })
+        refreshLists()
         message.success(`已同步 ${result.matched_count} 部电影的观看状态`)
       }
       await load()
@@ -90,8 +98,8 @@ export default function JellyfinConfigSection({ configured, maskedKey, save }: P
       <Form.Item name="jellyfin_watch_sync_time_of_day" label="同步时间" rules={[{ required: true, message: '请选择同步时间' }]}><Input type="time" /></Form.Item>
       <Space wrap>
         <Button loading={busy === 'test'} disabled={!!busy} onClick={() => void action('test')}>测试连接</Button>
-        <Button loading={busy === 'refresh'} disabled={!!busy} onClick={() => void action('refresh')}>手动刷新影视库</Button>
-        <Button loading={busy === 'sync'} disabled={!!busy} onClick={() => void action('sync')}>立即同步观看状态</Button>
+        <Button loading={busy === 'refresh'} disabled={!!busy} onClick={() => void action('refresh')}>刷新影视库</Button>
+        <Button loading={busy === 'sync'} disabled={!!busy} onClick={() => void action('sync')}>同步观看状态</Button>
       </Space>
       {status && <Alert style={{ marginTop: 16 }} type="info" title={status.last_success_at ? `上次同步：${status.last_success_at}` : '观看状态尚未同步'} description={status.last_error ?? undefined} />}
       {libraries.length > 0 && <div style={{ marginTop: 16 }}><Typography.Text strong>影视库目录</Typography.Text>{libraries.map((library) => <div key={library.ItemId}><Tag>{library.Name}</Tag>{library.Locations.map((path) => <Typography.Text key={path} code>{path}</Typography.Text>)}</div>)}</div>}

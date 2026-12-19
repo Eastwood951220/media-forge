@@ -32,12 +32,22 @@ export function listJellyfinLibraries(): Promise<JellyfinLibrary[]> {
   return request.get(`${BASE}/libraries`)
 }
 
-export function refreshJellyfinLibraries(): Promise<{ libraries: Array<{ library_id: string; name: string; accepted: boolean; error: string | null }> }> {
-  return request.post(`${BASE}/libraries/refresh`)
+export interface JellyfinSyncResult {
+  total_count: number
+  matched_count: number
+  ambiguous_count: number
+  synced_at: string
 }
 
-export function syncJellyfinWatch(): Promise<{ total_count: number; matched_count: number; ambiguous_count: number; synced_at: string }> {
-  return request.post(`${BASE}/watch/sync`)
+export function refreshJellyfinLibraries(): Promise<{
+  libraries: Array<{ library_id: string; name: string; accepted: boolean; error: string | null }>
+  membership: JellyfinSyncResult
+}> {
+  return request.post(`${BASE}/libraries/refresh`, undefined, { timeout: 300_000 })
+}
+
+export function syncJellyfinWatch(): Promise<JellyfinSyncResult> {
+  return request.post(`${BASE}/watch/sync`, undefined, { timeout: 300_000 })
 }
 
 export function getJellyfinWatchStatus(): Promise<JellyfinWatchStatus> {

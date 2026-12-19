@@ -9,13 +9,15 @@ from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Any, Mapping
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only, raiseload
 
 from backend.app.models.jellyfin_sync import JellyfinSyncState
 from backend.app.modules.scraping.paths import normalize_code
 from shared.database.models.content import Movie
 
 _sync_lock = threading.Lock()
+WATCH_SYNC_STATE_ID = 1
+LIBRARY_SYNC_STATE_ID = 2
 
 
 @dataclass
@@ -36,16 +38,27 @@ def config_fingerprint(config: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
 
 
-def library_snapshot_valid(db: Session) -> bool:
+def _snapshot_valid(state: JellyfinSyncState | None) -> bool:
     from backend.app.modules.scraping.config import ScrapingConfigService
-    state = db.get(JellyfinSyncState, 1)
     return state is None or state.config_fingerprint is None or state.config_fingerprint == config_fingerprint(ScrapingConfigService().get_raw_config())
 
 
-def get_sync_state(db: Session) -> JellyfinSyncState:
-    state = db.get(JellyfinSyncState, 1)
+def watch_snapshot_valid(db: Session) -> bool:
+    return _snapshot_valid(db.get(JellyfinSyncState, WATCH_SYNC_STATE_ID))
+
+
+def library_snapshot_valid(db: Session) -> bool:
+    state = db.get(JellyfinSyncState, LIBRARY_SYNC_STATE_ID)
+    # Existing databases stored library ownership as part of the watch snapshot.
+    if state is None or state.last_success_at is None:
+        return watch_snapshot_valid(db)
+    return _snapshot_valid(state)
+
+
+def get_sync_state(db: Session, state_id: int = WATCH_SYNC_STATE_ID) -> JellyfinSyncState:
+    state = db.get(JellyfinSyncState, state_id)
     if state is None:
-        state = JellyfinSyncState(id=1)
+        state = JellyfinSyncState(id=state_id)
         db.add(state)
         db.flush()
     return state
@@ -100,21 +113,33 @@ def sync_jellyfin_watch_state(
     if not _sync_lock.acquire(blocking=False):
         raise RuntimeError("Jellyfin 观看状态同步正在进行")
     try:
-        return _sync_locked(db, client, page_size=page_size, fingerprint=fingerprint)
+        return _sync_locked(db, client, page_size=page_size, fingerprint=fingerprint, update_watch=True)
     finally:
         _sync_lock.release()
 
 
-def _sync_locked(db: Session, client: Any, *, page_size: int, fingerprint: str | None) -> JellyfinSyncResult:
+def sync_jellyfin_library_membership(
+    db: Session, client: Any, *, page_size: int = 200, fingerprint: str | None = None,
+) -> JellyfinSyncResult:
+    if not _sync_lock.acquire(blocking=False):
+        raise RuntimeError("Jellyfin 同步正在进行")
+    try:
+        return _sync_locked(db, client, page_size=page_size, fingerprint=fingerprint, update_watch=False)
+    finally:
+        _sync_lock.release()
+
+
+def _sync_locked(db: Session, client: Any, *, page_size: int, fingerprint: str | None, update_watch: bool) -> JellyfinSyncResult:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    state = get_sync_state(db)
+    state_id = WATCH_SYNC_STATE_ID if update_watch else LIBRARY_SYNC_STATE_ID
+    state = get_sync_state(db, state_id)
     state.status = "running"
     state.last_attempt_at = now
     state.last_error = None
     db.commit()
     try:
-        libraries = client.get_virtual_folders()
         user_id = client.get_root_user_id()
+        libraries = client.get_virtual_folders()
         items: list[dict] = []
         start = 0
         while True:
@@ -136,7 +161,13 @@ def _sync_locked(db: Session, client: Any, *, page_size: int, fingerprint: str |
                 code = normalize_code(PurePosixPath(key).name)
                 if code:
                     by_code.setdefault(code, []).append(item)
-        movies = db.query(Movie).all()
+        fields = [Movie.id, Movie.code, Movie.scraping_folder, Movie.jellyfin_library_id, Movie.jellyfin_library_name]
+        if update_watch:
+            fields.extend([
+                Movie.jellyfin_item_id, Movie.jellyfin_watch_status, Movie.jellyfin_playback_position_ticks,
+                Movie.jellyfin_last_played_at, Movie.jellyfin_play_count,
+            ])
+        movies = db.query(Movie).options(load_only(*fields), raiseload(Movie.magnets)).all()
         local_folder_counts: dict[str, int] = {}
         local_suffix_counts: Counter[tuple[str, ...]] = Counter()
         local_code_counts = Counter(normalize_code(movie.code or "") for movie in movies)
@@ -162,38 +193,43 @@ def _sync_locked(db: Session, client: Any, *, page_size: int, fingerprint: str |
             if len(candidates) != 1 or duplicate_local:
                 movie.jellyfin_library_id = None
                 movie.jellyfin_library_name = None
-                movie.jellyfin_item_id = None
-                movie.jellyfin_playback_position_ticks = None
-                movie.jellyfin_last_played_at = None
-                movie.jellyfin_play_count = None
-                movie.jellyfin_watch_status = None if candidates or duplicate_local else "not_in_library"
+                if update_watch:
+                    movie.jellyfin_item_id = None
+                    movie.jellyfin_playback_position_ticks = None
+                    movie.jellyfin_last_played_at = None
+                    movie.jellyfin_play_count = None
+                    movie.jellyfin_watch_status = None if candidates or duplicate_local else "not_in_library"
                 ambiguous += bool(candidates) or duplicate_local
                 continue
             item = candidates[0]
             library = library_for_item(item, libraries)
             movie.jellyfin_library_id = str(library["ItemId"]) if library else None
             movie.jellyfin_library_name = str(library.get("Name") or library["ItemId"]) if library else None
-            user_data = item.get("UserData") or {}
-            position = int(user_data.get("PlaybackPositionTicks") or 0)
-            movie.jellyfin_item_id = str(item["Id"])
-            movie.jellyfin_playback_position_ticks = position
-            movie.jellyfin_last_played_at = _last_played_at(user_data.get("LastPlayedDate"))
-            movie.jellyfin_play_count = int(user_data.get("PlayCount") or 0)
-            movie.jellyfin_watch_status = (
-                "played" if user_data.get("Played") else
-                "in_progress" if position > 0 else "unplayed"
-            )
-            matched += 1
-        state = get_sync_state(db)
-        state.status = "success"
-        state.last_success_at = now
-        state.last_error = None
-        state.config_fingerprint = fingerprint
+            if update_watch:
+                user_data = item.get("UserData") or {}
+                position = int(user_data.get("PlaybackPositionTicks") or 0)
+                movie.jellyfin_item_id = str(item["Id"])
+                movie.jellyfin_playback_position_ticks = position
+                movie.jellyfin_last_played_at = _last_played_at(user_data.get("LastPlayedDate"))
+                movie.jellyfin_play_count = int(user_data.get("PlayCount") or 0)
+                movie.jellyfin_watch_status = (
+                    "played" if user_data.get("Played") else
+                    "in_progress" if position > 0 else "unplayed"
+                )
+            matched += int(update_watch or library is not None)
+        state_ids = (WATCH_SYNC_STATE_ID, LIBRARY_SYNC_STATE_ID) if update_watch else (LIBRARY_SYNC_STATE_ID,)
+        for completed_id in state_ids:
+            state = get_sync_state(db, completed_id)
+            state.status = "success"
+            state.last_attempt_at = now
+            state.last_success_at = now
+            state.last_error = None
+            state.config_fingerprint = fingerprint
         db.commit()
         return JellyfinSyncResult(len(items), matched, ambiguous, now.isoformat())
     except Exception as exc:
         db.rollback()
-        state = get_sync_state(db)
+        state = get_sync_state(db, state_id)
         state.status = "failed"
         key = str(getattr(client, "api_key", "") or "")
         state.last_error = str(exc).replace(key, "***")[:1000] if key else str(exc)[:1000]

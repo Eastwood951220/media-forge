@@ -1,3 +1,4 @@
+import { useJellyfinRefreshStore } from '@/stores/useJellyfinRefreshStore'
 import {useCallback, useEffect, useRef, useState} from "react";
 import type React from "react";
 import {App} from "antd";
@@ -70,6 +71,7 @@ export function useMovieList(
     initialSort?: { sortBy: string; sortOrder: number },
 ) {
     const {message} = App.useApp();
+    const jellyfinRevision = useJellyfinRefreshStore((state) => state.revision);
     // Read the persisted list state once per mount. It used to be re-read and
     // re-parsed on every render, which dominated renders whenever a cached page
     // carried many rows.
@@ -155,7 +157,7 @@ export function useMovieList(
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- Initial load on mount/param change is intentional.
         void loadMovies();
-    }, [loadMovies]);
+    }, [loadMovies, jellyfinRevision]);
 
     const search = useCallback(() => {
         setSelectedRowKeys([]);
