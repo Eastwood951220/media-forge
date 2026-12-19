@@ -7,6 +7,7 @@ import type {
 import { BlurredImage } from '@/components/BlurredImage'
 import {
   KIND_LABELS,
+  isMagnetUpdateRecommendation,
   recommendationTagColor,
 } from '../constants'
 import styles from '../DailyRecommendationPage.module.less'
@@ -35,6 +36,7 @@ export function RecommendationCard({
   const badges = row.tags.length
     ? row.tags
     : row.labels.map((label: DailyRecommendationKind) => KIND_LABELS[label])
+  const updateMagnets = isMagnetUpdateRecommendation(row)
 
   return (
     <article className={styles.card} data-testid="recommendation-card">
@@ -105,15 +107,19 @@ export function RecommendationCard({
         </div>
 
         <div className={styles.cardActions}>
-          <Tooltip title="保存到电影列表">
+          <Tooltip title={updateMagnets ? '从 JavDB 详情更新磁链' : '保存到电影列表'}>
             <Button
               size="small"
               autoInsertSpace={false}
               loading={busyAction === 'save'}
-              disabled={disabled || row.saved || (busyAction !== null && busyAction !== 'save')}
+              disabled={
+                disabled
+                || (row.saved && !updateMagnets)
+                || (busyAction !== null && busyAction !== 'save')
+              }
               onClick={() => onSave(row)}
             >
-              {row.saved ? '已保存' : '保存'}
+              {updateMagnets ? '更新磁链' : row.saved ? '已保存' : '保存'}
             </Button>
           </Tooltip>
           <Tooltip title="保存并创建存储任务">

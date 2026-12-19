@@ -1,5 +1,6 @@
 import type {
   DailyRecommendationCounts,
+  DailyRecommendation,
   DailyRecommendationKind,
 } from '@/api/content/dailyRecommendations/types'
 
@@ -48,4 +49,12 @@ export function formatRefreshTime(value: string | null | undefined): string {
     minute: '2-digit',
     hour12: false,
   }).format(date)
+}
+
+export function isMagnetUpdateRecommendation(
+  row: Pick<DailyRecommendation, 'saved' | 'labels'>,
+): boolean {
+  return row.saved && row.labels.some(
+    (label) => label === 'today_new' || label === 'yesterday_new',
+  )
 }

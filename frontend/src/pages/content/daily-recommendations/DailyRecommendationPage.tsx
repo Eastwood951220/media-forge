@@ -17,6 +17,7 @@ import {
   EMPTY_COUNTS,
   KIND_LABELS,
   formatRefreshTime,
+  isMagnetUpdateRecommendation,
 } from './constants'
 import { RecommendationCard } from './components/RecommendationCard'
 import styles from './DailyRecommendationPage.module.less'
@@ -52,9 +53,13 @@ function DailyRecommendationPage() {
   const rows = query.data?.rows ?? []
   const counts = query.data?.counts ?? EMPTY_COUNTS
   const allTotal = query.data?.all_total ?? query.data?.total ?? 0
-  const selectedRowIds = useMemo(
-    () => rows.filter((row) => selectedIds.includes(row.id)).map((row) => row.id),
+  const selectedRows = useMemo(
+    () => rows.filter((row) => selectedIds.includes(row.id)),
     [rows, selectedIds],
+  )
+  const selectedRowIds = useMemo(
+    () => selectedRows.map((row) => row.id),
+    [selectedRows],
   )
 
   const invalidate = async () => {
@@ -102,10 +107,15 @@ function DailyRecommendationPage() {
   }
 
   const saveOne = async (row: DailyRecommendation) => {
+    const updateMagnets = isMagnetUpdateRecommendation(row)
     setCardAction({ id: row.id, action: 'save' })
     try {
       await saveDailyRecommendations([row.id])
-      message.success(`已保存 ${row.code || row.title}`)
+      message.success(
+        updateMagnets
+          ? `已更新磁链 ${row.code || row.title}`
+          : `已保存 ${row.code || row.title}`,
+      )
       await invalidate()
     } catch {
       // The request layer reports the error.
@@ -141,7 +151,12 @@ function DailyRecommendationPage() {
     try {
       if (action === 'save') {
         const result = await saveDailyRecommendations(ids)
-        message.success(`已保存 ${result.movie_ids.length} 条`)
+        const allMagnetUpdates = selectedRows.every(isMagnetUpdateRecommendation)
+        message.success(
+          allMagnetUpdates
+            ? `已更新 ${result.movie_ids.length} 条磁链`
+            : `已保存 ${result.movie_ids.length} 条`,
+        )
       } else {
         const result = await saveAndStoreDailyRecommendations(ids)
         const taskId = result.storage_task?.id

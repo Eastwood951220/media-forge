@@ -201,4 +201,41 @@ describe('DailyRecommendationPage', () => {
     const image = await screen.findByAltText('ABC-001')
     expect(image.className).toMatch(/blurred/)
   })
+
+  it('shows update magnets for a saved new-type recommendation', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchDailyRecommendations).mockResolvedValue(
+      listResponse({
+        saved: true,
+        movie_id: 'movie-1',
+        labels: ['today_new'],
+      } as never) as never,
+    )
+    renderPage()
+    const card = await screen.findByTestId('recommendation-card')
+
+    expect(within(card).queryByRole('button', { name: '已保存' })).not.toBeInTheDocument()
+    const updateButton = within(card).getByRole('button', { name: '更新磁链' })
+    expect(updateButton).toBeEnabled()
+    await user.click(updateButton)
+
+    await waitFor(() => {
+      expect(saveDailyRecommendations).toHaveBeenCalledWith(['rec-1'])
+    })
+  })
+
+  it('keeps a saved first-type recommendation as a disabled saved button', async () => {
+    vi.mocked(fetchDailyRecommendations).mockResolvedValue(
+      listResponse({
+        saved: true,
+        movie_id: 'movie-1',
+        labels: ['today_first'],
+      } as never) as never,
+    )
+    renderPage()
+    const card = await screen.findByTestId('recommendation-card')
+
+    expect(within(card).getByRole('button', { name: '已保存' })).toBeDisabled()
+    expect(within(card).queryByRole('button', { name: '更新磁链' })).not.toBeInTheDocument()
+  })
 })
