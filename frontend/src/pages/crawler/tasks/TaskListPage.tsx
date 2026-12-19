@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { App, Input, Modal, Select } from 'antd'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -86,6 +86,36 @@ function TaskListPage() {
   const [actressProfileByTaskUrlId, setActressProfileByTaskUrlId] = useState<Record<string, string>>({})
   const [actressPickerTask, setActressPickerTask] = useState<CrawlTask | null>(null)
   const [selectedActressTaskUrlId, setSelectedActressTaskUrlId] = useState<string | undefined>()
+
+  useEffect(() => {
+    let cancelled = false
+    const loadExistingActressProfiles = async () => {
+      try {
+        const firstPage = await fetchActresses({page: 1, limit: 40})
+        const profiles = [...firstPage.items]
+        for (let page = 2; page <= firstPage.total_pages; page += 1) {
+          const nextPage = await fetchActresses({page, limit: 40})
+          profiles.push(...nextPage.items)
+        }
+        if (cancelled) return
+        setActressProfileByTaskUrlId((previous) => {
+          const next = {...previous}
+          for (const profile of profiles) {
+            for (const urlId of profile.source_task_url_ids || []) {
+              next[String(urlId)] = profile.id
+            }
+          }
+          return next
+        })
+      } catch {
+        // Existing profile links are optional; the fetch flow remains available.
+      }
+    }
+    void loadExistingActressProfiles()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const markBatchRunsQueued = useCallback((accepted: BatchCrawlTaskRunAcceptedItem[]) => {
     const now = new Date().toISOString()
@@ -286,9 +316,11 @@ function TaskListPage() {
       })
       const profile = existing.items.find((item) => (
         (item.source_task_url_ids || []).some((id) => String(id) === String(taskUrlId))
-      )) ?? existing.items.find((item) => (
-        (item.source_task_ids || []).some((id) => String(id) === String(task.id))
-      ))
+      )) ?? (getActorUrls(task).length === 1
+        ? existing.items.find((item) => (
+          (item.source_task_ids || []).some((id) => String(id) === String(task.id))
+        ))
+        : undefined)
       if (profile) {
         setActressProfileByTaskUrlId((previous) => {
           const next = {...previous}
@@ -316,13 +348,20 @@ function TaskListPage() {
       void message.warning('当前任务没有可获取资料的演员 URL')
       return
     }
+    const existingProfileId = actorUrls
+      .map((url) => actressProfileByTaskUrlId[url.id])
+      .find(Boolean)
+    if (existingProfileId) {
+      void navigate({ to: '/content/actresses/$id', params: { id: existingProfileId } })
+      return
+    }
     if (actorUrls.length === 1 && actorUrls[0].id) {
       void openOrFetchActress(task, actorUrls[0].id)
       return
     }
     setActressPickerTask(task)
     setSelectedActressTaskUrlId(undefined)
-  }, [message, openOrFetchActress])
+  }, [actressProfileByTaskUrlId, message, navigate, openOrFetchActress])
 
   const selectedActorUrls = actressPickerTask ? getActorUrls(actressPickerTask) : []
 
@@ -343,10 +382,9 @@ function TaskListPage() {
     const profileIds: Record<string, string> = {}
     for (const task of tasks as CrawlTask[]) {
       const actorUrls = getActorUrls(task)
-      if (actorUrls.length !== 1) continue
-      const actorUrlId = actorUrls[0]?.id
-      if (!actorUrlId) continue
-      const profileId = actressProfileByTaskUrlId[actorUrlId]
+      const profileId = actorUrls
+        .map((url) => actressProfileByTaskUrlId[url.id])
+        .find(Boolean)
       if (profileId) profileIds[task.id] = profileId
     }
     return profileIds

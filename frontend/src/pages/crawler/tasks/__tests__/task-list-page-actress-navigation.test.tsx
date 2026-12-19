@@ -77,9 +77,13 @@ vi.mock('@/components/common', () => ({
 }))
 
 vi.mock('../components/TaskListCards', () => ({
-  default: (props: { tasks: { id: string }[]; onFetchActresses: (task: { id: string }) => void }) => (
+  default: (props: {
+    tasks: { id: string }[]
+    onFetchActresses: (task: { id: string }) => void
+    actressProfileIdByTaskId?: Record<string, string>
+  }) => (
     <button type="button" onClick={() => props.onFetchActresses(props.tasks[0])}>
-      女优资料按钮
+      {props.actressProfileIdByTaskId?.[props.tasks[0].id] ? '查看女优资料' : '获取女优资料'}
     </button>
   ),
 }))
@@ -113,7 +117,7 @@ describe('TaskListPage actress detail navigation', () => {
 
   it('navigates to the acquired actress detail when the action is clicked again', async () => {
     render(<App><TaskListPage /></App>)
-    const button = screen.getByRole('button', { name: '女优资料按钮' })
+    const button = screen.getByRole('button', { name: '获取女优资料' })
 
     fireEvent.click(button)
     await waitFor(() => expect(fetchActressesFromTask).toHaveBeenCalledTimes(1))
@@ -123,7 +127,8 @@ describe('TaskListPage actress detail navigation', () => {
       avjoho_url: undefined,
     })
 
-    fireEvent.click(button)
+    const viewButton = await screen.findByRole('button', { name: '查看女优资料' })
+    fireEvent.click(viewButton)
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({
       to: '/content/actresses/$id',
       params: { id: 'actress-1' },
@@ -146,7 +151,7 @@ describe('TaskListPage actress detail navigation', () => {
     } as never)
     render(<App><TaskListPage /></App>)
 
-    fireEvent.click(screen.getByRole('button', { name: '女优资料按钮' }))
+    fireEvent.click(await screen.findByRole('button', { name: '查看女优资料' }))
 
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({
       to: '/content/actresses/$id',
