@@ -40,6 +40,10 @@ export const queryKeys = {
   movies: {
     list: (params: Record<string, unknown>) => ['movies', params] as const,
   },
+  dailyRecommendations: {
+    all: () => ['dailyRecommendations'] as const,
+    list: (params: object) => ['dailyRecommendations', 'list', params] as const,
+  },
   actresses: {
     all: () => ['actresses'] as const,
     list: (params: Record<string, unknown>) => ['actresses', 'list', params] as const,

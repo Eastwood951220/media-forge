@@ -37,6 +37,9 @@ const ActressDetailPage = lazyRouteComponent(
   () => import('@/pages/content/actresses/ActressDetailPage'),
 )
 const MovieListPage = lazyRouteComponent(() => import('@/pages/content/movies/MovieListPage'))
+const DailyRecommendationPage = lazyRouteComponent(
+  () => import('@/pages/content/daily-recommendations/DailyRecommendationPage'),
+)
 const BackupPage = lazyRouteComponent(() => import('@/pages/backup/BackupPage'))
 const StorageConfigPage = lazyRouteComponent(
   () => import('@/pages/storage/config/StorageConfigPage'),
@@ -217,6 +220,12 @@ const contentMoviesRoute = createRoute({
   },
 })
 
+const contentDailyRecommendationsRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: '/content/daily-recommendations',
+  component: DailyRecommendationPage,
+})
+
 const contentActressesRoute = createRoute({
   getParentRoute: () => layoutRoute,
   path: '/content/actresses',
@@ -278,6 +287,7 @@ const routeTree = rootRoute.addChildren([
     scrapingTaskDetailRoute,
     scrapingConfigRoute,
     contentMoviesRoute,
+    contentDailyRecommendationsRoute,
     contentActressesRoute,
     contentActressDetailRoute,
     backupRoute,

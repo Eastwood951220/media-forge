@@ -1,0 +1,281 @@
+import { useMemo, useState } from 'react'
+import { SyncOutlined } from '@ant-design/icons'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert, App, Button, Empty, Input, Pagination, Space, Spin, Typography } from 'antd'
+import {
+  fetchDailyRecommendations,
+  refreshDailyRecommendations,
+  saveAndStoreDailyRecommendations,
+  saveDailyRecommendations,
+  type DailyRecommendation,
+  type DailyRecommendationKind,
+  type DailyRecommendationListParams,
+} from '@/api/content/dailyRecommendations'
+import { queryKeys } from '@/api/queryKeys'
+import {
+  DAILY_RECOMMENDATION_KINDS,
+  EMPTY_COUNTS,
+  KIND_LABELS,
+  formatRefreshTime,
+} from './constants'
+import { RecommendationCard } from './components/RecommendationCard'
+import styles from './DailyRecommendationPage.module.less'
+
+type CardAction = 'save' | 'store'
+type BatchAction = 'save' | 'store'
+
+function DailyRecommendationPage() {
+  const { message } = App.useApp()
+  const queryClient = useQueryClient()
+  const [kind, setKind] = useState<DailyRecommendationKind | undefined>(undefined)
+  const [keyword, setKeyword] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(24)
+  const [refreshing, setRefreshing] = useState(false)
+  const [batchAction, setBatchAction] = useState<BatchAction | null>(null)
+  const [cardAction, setCardAction] = useState<{ id: string; action: CardAction } | null>(null)
+
+  const params = useMemo<DailyRecommendationListParams>(() => {
+    const next: DailyRecommendationListParams = { page, limit: pageSize }
+    if (kind) next.kind = kind
+    if (keyword) next.keyword = keyword
+    return next
+  }, [kind, keyword, page, pageSize])
+
+  const query = useQuery({
+    queryKey: queryKeys.dailyRecommendations.list(params),
+    queryFn: () => fetchDailyRecommendations(params),
+    placeholderData: keepPreviousData,
+  })
+
+  const rows = query.data?.rows ?? []
+  const counts = query.data?.counts ?? EMPTY_COUNTS
+  const allTotal = query.data?.all_total ?? query.data?.total ?? 0
+
+  const invalidate = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['dailyRecommendations'] }),
+      queryClient.invalidateQueries({ queryKey: ['movies'] }),
+      queryClient.invalidateQueries({ queryKey: ['storageTasks'] }),
+    ])
+  }
+
+  const handleKindChange = (nextKind?: DailyRecommendationKind) => {
+    setKind(nextKind)
+    setPage(1)
+  }
+
+  const handleSearch = (value: string) => {
+    setKeyword(value.trim())
+    setPage(1)
+  }
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      const result = await refreshDailyRecommendations()
+      message.success(
+        `刷新完成：${result.count} 条，共抓取 ${result.pages_fetched} 页`,
+      )
+      await invalidate()
+    } catch {
+      // The request layer reports the error.
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const saveOne = async (row: DailyRecommendation) => {
+    setCardAction({ id: row.id, action: 'save' })
+    try {
+      await saveDailyRecommendations([row.id])
+      message.success(`已保存 ${row.code || row.title}`)
+      await invalidate()
+    } catch {
+      // The request layer reports the error.
+    } finally {
+      setCardAction(null)
+    }
+  }
+
+  const storeOne = async (row: DailyRecommendation) => {
+    setCardAction({ id: row.id, action: 'store' })
+    try {
+      const result = await saveAndStoreDailyRecommendations([row.id])
+      message.success(
+        result.storage_task?.id
+          ? `已保存并创建存储任务 ${result.storage_task.id}`
+          : '已保存并创建存储任务',
+      )
+      await invalidate()
+    } catch {
+      // The request layer reports the error.
+    } finally {
+      setCardAction(null)
+    }
+  }
+
+  const runBatch = async (action: BatchAction) => {
+    if (rows.length === 0) {
+      message.warning('当前页没有可保存的条目')
+      return
+    }
+    setBatchAction(action)
+    const ids = rows.map((row) => row.id)
+    try {
+      if (action === 'save') {
+        const result = await saveDailyRecommendations(ids)
+        message.success(`已保存 ${result.movie_ids.length} 条`)
+      } else {
+        const result = await saveAndStoreDailyRecommendations(ids)
+        const taskId = result.storage_task?.id
+        message.success(taskId ? `已创建存储任务 ${taskId}` : '已保存并创建存储任务')
+      }
+      await invalidate()
+    } catch {
+      // The request layer reports the error.
+    } finally {
+      setBatchAction(null)
+    }
+  }
+
+  const handlePageChange = (nextPage: number, nextPageSize: number) => {
+    if (nextPageSize !== pageSize) {
+      setPageSize(nextPageSize)
+      setPage(1)
+      return
+    }
+    setPage(nextPage)
+  }
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <div>
+          <Typography.Title level={3} className={styles.heading}>
+            每日推荐
+          </Typography.Title>
+          <Typography.Text type="secondary">
+            自动同步 JavDB 首页的今日新种、今日首种、昨日新种、昨日首种，最多保留 3 天数据。
+          </Typography.Text>
+        </div>
+        <Space wrap>
+          <span className={styles.refreshTime}>
+            上次刷新：{formatRefreshTime(query.data?.last_refreshed_at)}
+          </span>
+          <Button
+            icon={<SyncOutlined />}
+            loading={refreshing}
+            aria-label="手动刷新"
+            onClick={() => void handleRefresh()}
+          >
+            手动刷新
+          </Button>
+        </Space>
+      </div>
+
+      <div className={styles.toolbar}>
+        <Space wrap className={styles.kindFilters}>
+          <Button
+            type={kind === undefined ? 'primary' : 'default'}
+            onClick={() => handleKindChange(undefined)}
+          >
+            全部<span className={styles.kindCount}>{allTotal}</span>
+          </Button>
+          {DAILY_RECOMMENDATION_KINDS.map((option) => (
+            <Button
+              key={option}
+              type={kind === option ? 'primary' : 'default'}
+              onClick={() => handleKindChange(option)}
+            >
+              {KIND_LABELS[option]}
+              <span className={styles.kindCount}>{counts[option]}</span>
+            </Button>
+          ))}
+        </Space>
+
+        <Space wrap className={styles.toolbarActions}>
+          <Input.Search
+            allowClear
+            placeholder="搜索番号或标题"
+            aria-label="搜索番号或标题"
+            onSearch={handleSearch}
+            onChange={(event) => {
+              if (!event.target.value) {
+                setKeyword('')
+                setPage(1)
+              }
+            }}
+            className={styles.searchInput}
+          />
+          <Button
+            loading={batchAction === 'save'}
+            disabled={batchAction !== null || rows.length === 0}
+            onClick={() => void runBatch('save')}
+          >
+            一键保存本页
+          </Button>
+          <Button
+            type="primary"
+            loading={batchAction === 'store'}
+            disabled={batchAction !== null || rows.length === 0}
+            onClick={() => void runBatch('store')}
+          >
+            一键保存并存储本页
+          </Button>
+        </Space>
+      </div>
+
+      {query.isError && (
+        <Alert
+          type="error"
+          showIcon
+          title="每日推荐加载失败"
+          description="请检查网络连接后重试。"
+          action={(
+            <Button size="small" onClick={() => void query.refetch()}>
+              重试
+            </Button>
+          )}
+        />
+      )}
+
+      <Spin spinning={query.isFetching}>
+        {rows.length > 0 ? (
+          <div className={styles.grid}>
+            {rows.map((row) => (
+              <RecommendationCard
+                key={row.id}
+                row={row}
+                busyAction={cardAction?.id === row.id ? cardAction.action : null}
+                disabled={batchAction !== null || (cardAction !== null && cardAction.id !== row.id)}
+                onSave={(item) => void saveOne(item)}
+                onStore={(item) => void storeOne(item)}
+              />
+            ))}
+          </div>
+        ) : !query.isLoading ? (
+          <div className={styles.empty}>
+            <Empty description="暂无每日推荐数据，点击手动刷新获取 JavDB 首页推荐" />
+          </div>
+        ) : null}
+      </Spin>
+
+      {query.data && query.data.total > 0 && (
+        <div className={styles.pagination}>
+          <Pagination
+            current={page}
+            pageSize={pageSize}
+            total={query.data.total}
+            pageSizeOptions={[12, 24, 48, 96]}
+            showSizeChanger
+            showTotal={(total) => `共 ${total} 条`}
+            onChange={handlePageChange}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default DailyRecommendationPage

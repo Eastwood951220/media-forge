@@ -1,0 +1,154 @@
+import { App } from 'antd'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  fetchDailyRecommendations,
+  refreshDailyRecommendations,
+  saveAndStoreDailyRecommendations,
+  saveDailyRecommendations,
+} from '@/api/content/dailyRecommendations'
+import DailyRecommendationPage from '../DailyRecommendationPage'
+
+vi.mock('@/api/content/dailyRecommendations', () => ({
+  fetchDailyRecommendations: vi.fn(),
+  refreshDailyRecommendations: vi.fn(),
+  saveDailyRecommendations: vi.fn(),
+  saveAndStoreDailyRecommendations: vi.fn(),
+}))
+
+const row = {
+  id: 'rec-1',
+  source_key: 'https://javdb.com/v/abc111',
+  source_url: 'https://javdb.com/v/abc111',
+  code: 'ABC-001',
+  title: 'ABC-001 测试标题',
+  cover: 'https://c0.jdbstatic.com/covers/ab/abc111.jpg',
+  rating: 4.37,
+  rating_count: 893,
+  release_date: '2026-12-19',
+  tags: ['含中字磁链', '今日新种'],
+  labels: ['today_new'] as const,
+  label_texts: ['今日新种'],
+  event_date: '2026-12-19',
+  fetched_date: '2026-12-19',
+  page_number: 1,
+  position: 1,
+  saved: false,
+  movie_id: null,
+  saved_at: null,
+  storage_task_id: null,
+  created_at: '2026-12-19T00:00:00+08:00',
+  updated_at: '2026-12-19T00:00:00+08:00',
+}
+
+function listResponse(overrides: Partial<typeof row> = {}) {
+  return {
+    rows: [{ ...row, ...overrides }],
+    total: 1,
+    page: 1,
+    limit: 24,
+    counts: { today_new: 1, today_first: 2, yesterday_new: 0, yesterday_first: 0 },
+    last_refreshed_at: '2026-12-19T08:30:00+08:00',
+  }
+}
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <App>
+        <DailyRecommendationPage />
+      </App>
+    </QueryClientProvider>,
+  )
+}
+
+describe('DailyRecommendationPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(fetchDailyRecommendations).mockResolvedValue(listResponse() as never)
+    vi.mocked(refreshDailyRecommendations).mockResolvedValue({
+      count: 3,
+      pages_fetched: 2,
+      today_count: 2,
+      yesterday_count: 1,
+      last_refreshed_at: '2026-12-19T08:30:00+08:00',
+    } as never)
+    vi.mocked(saveDailyRecommendations).mockResolvedValue({
+      rows: [{ ...row, saved: true, movie_id: 'movie-1' }],
+      movie_ids: ['movie-1'],
+    } as never)
+    vi.mocked(saveAndStoreDailyRecommendations).mockResolvedValue({
+      rows: [{ ...row, saved: true, movie_id: 'movie-1', storage_task_id: 'task-1' }],
+      movie_ids: ['movie-1'],
+      storage_task: { id: 'task-1', status: 'queued' },
+    } as never)
+  })
+
+  it('renders JavDB-style cards, labels, rating, and source link', async () => {
+    renderPage()
+
+    await waitFor(() => {
+      expect(fetchDailyRecommendations).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, limit: 24 }),
+      )
+    })
+    const card = await screen.findByTestId('recommendation-card')
+    expect(within(card).getByText('ABC-001 测试标题')).toBeInTheDocument()
+    expect(within(card).getByText('4.37分')).toBeInTheDocument()
+    expect(within(card).getByText('由893人评价')).toBeInTheDocument()
+    expect(within(card).getByText('2026-12-19')).toBeInTheDocument()
+    expect(within(card).getByText('含中字磁链')).toBeInTheDocument()
+    expect(within(card).getByText('今日新种')).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'ABC-001 测试标题' })).toHaveAttribute(
+      'href',
+      'https://javdb.com/v/abc111',
+    )
+    expect(screen.getByRole('button', { name: /今日新种\s*1/ })).toBeInTheDocument()
+  })
+
+  it('saves one card and refreshes the list', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const card = await screen.findByTestId('recommendation-card')
+
+    await user.click(within(card).getByRole('button', { name: '一键保存' }))
+
+    await waitFor(() => {
+      expect(saveDailyRecommendations).toHaveBeenCalledWith(['rec-1'])
+    })
+    await waitFor(() => {
+      expect(fetchDailyRecommendations).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('saves and stores one card through the storage action', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const card = await screen.findByTestId('recommendation-card')
+
+    await user.click(within(card).getByRole('button', { name: '一键保存并存储' }))
+
+    await waitFor(() => {
+      expect(saveAndStoreDailyRecommendations).toHaveBeenCalledWith(['rec-1'])
+    })
+  })
+
+  it('refreshes data manually and requests a filtered kind from page one', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByTestId('recommendation-card')
+
+    await user.click(screen.getByRole('button', { name: '手动刷新' }))
+    await waitFor(() => expect(refreshDailyRecommendations).toHaveBeenCalledTimes(1))
+
+    await user.click(screen.getByRole('button', { name: /今日首种\s*2/ }))
+    await waitFor(() => {
+      expect(fetchDailyRecommendations).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'today_first', page: 1, limit: 24 }),
+      )
+    })
+  })
+})

@@ -4,6 +4,7 @@ import {
   ClockCircleOutlined,
   CloudOutlined,
   DashboardOutlined,
+  FireOutlined,
   HistoryOutlined,
   PlayCircleOutlined,
   SaveOutlined,
@@ -108,6 +109,11 @@ const menuItems: MenuProps['items'] = [
         label: '电影列表',
       },
       {
+        key: '/content/daily-recommendations',
+        icon: <FireOutlined />,
+        label: '每日推荐',
+      },
+      {
         key: '/content/actresses',
         icon: <UserOutlined />,
         label: '女优列表',
@@ -149,9 +155,11 @@ export function SideMenu({ collapsed }: SideMenuProps) {
                   ? '/scraping/config'
                   : pathname.startsWith('/content/movies')
                     ? '/content/movies'
-                    : pathname.startsWith('/content/actresses')
-                      ? '/content/actresses'
-                      : pathname
+                    : pathname.startsWith('/content/daily-recommendations')
+                      ? '/content/daily-recommendations'
+                      : pathname.startsWith('/content/actresses')
+                        ? '/content/actresses'
+                        : pathname
   const selectedKeys = useMemo(() => [selectedKey === '/' ? '/' : selectedKey], [selectedKey])
   const openKeys = useMemo(() => {
     const keys: string[] = []

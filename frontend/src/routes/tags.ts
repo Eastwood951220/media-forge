@@ -50,6 +50,10 @@ const ROUTE_TAGS: Array<{ pattern: RegExp; meta: RouteTagMeta }> = [
     meta: { title: '影片列表', singletonKey: '/content/movies' },
   },
   {
+    pattern: /^\/content\/daily-recommendations$/,
+    meta: { title: '每日推荐', singletonKey: '/content/daily-recommendations' },
+  },
+  {
     pattern: /^\/content\/actresses$/,
     meta: { title: '女优列表', singletonKey: '/content/actresses' },
   },
