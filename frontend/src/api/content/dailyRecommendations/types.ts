@@ -37,6 +37,7 @@ export interface DailyRecommendation {
 export interface DailyRecommendationListParams {
   kind?: DailyRecommendationKind
   keyword?: string
+  has_chinese_sub?: boolean
   page: number
   limit: number
 }

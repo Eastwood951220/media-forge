@@ -33,6 +33,7 @@ def list_items(
     db: Session = Depends(get_db),
     kind: str | None = Query(default=None),
     keyword: str | None = Query(default=None, max_length=200),
+    has_chinese_sub: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=24, ge=1, le=96),
 ) -> dict:
@@ -45,6 +46,7 @@ def list_items(
         db,
         kind=kind,
         keyword=keyword,
+        has_chinese_sub=has_chinese_sub,
         page=page,
         limit=limit,
     )

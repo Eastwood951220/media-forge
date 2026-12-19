@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { SyncOutlined } from '@ant-design/icons'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Alert, App, Button, Empty, Input, Pagination, Space, Spin, Typography } from 'antd'
+import { Alert, App, Button, Empty, Input, Pagination, Space, Spin, Switch, Typography } from 'antd'
 import {
   fetchDailyRecommendations,
   refreshDailyRecommendations,
@@ -33,6 +33,7 @@ function DailyRecommendationPage() {
   const queryClient = useQueryClient()
   const [kind, setKind] = useState<DailyRecommendationKind | undefined>(undefined)
   const [keyword, setKeyword] = useState('')
+  const [hasChineseSub, setHasChineseSub] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(24)
   const [refreshing, setRefreshing] = useState(false)
@@ -44,13 +45,17 @@ function DailyRecommendationPage() {
     const next: DailyRecommendationListParams = { page, limit: pageSize }
     if (kind) next.kind = kind
     if (keyword) next.keyword = keyword
+    if (hasChineseSub) next.has_chinese_sub = true
     return next
-  }, [kind, keyword, page, pageSize])
+  }, [kind, keyword, hasChineseSub, page, pageSize])
 
   const query = useQuery({
     queryKey: queryKeys.dailyRecommendations.list(params),
     queryFn: () => fetchDailyRecommendations(params),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => {
+      const previousParams = previousQuery?.queryKey[2] as DailyRecommendationListParams | undefined
+      return Boolean(previousParams?.has_chinese_sub) === hasChineseSub ? previous : undefined
+    },
   })
 
   const rows = query.data?.rows ?? []
@@ -239,6 +244,18 @@ function DailyRecommendationPage() {
         </Space>
 
         <div className={styles.toolbarActions}>
+          <Space size={6}>
+            <Switch
+              aria-label="中文字幕"
+              checked={hasChineseSub}
+              onChange={(checked) => {
+                setHasChineseSub(checked)
+                setPage(1)
+                setSelectedIds([])
+              }}
+            />
+            <Typography.Text>中文字幕</Typography.Text>
+          </Space>
           <Input.Search
             allowClear
             placeholder="搜索番号或标题"

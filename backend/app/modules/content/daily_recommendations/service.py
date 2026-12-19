@@ -78,6 +78,7 @@ def _list_cache_key(
     current_day: date,
     kind: str | None,
     keyword: str | None,
+    has_chinese_sub: bool,
     page: int,
     limit: int,
 ) -> str:
@@ -85,10 +86,11 @@ def _list_cache_key(
     return cache_key(
         "daily-recommendations",
         "list",
-        "three-day-v2",
+        "three-day-v3",
         current_day.isoformat(),
         kind or "all",
         quote(normalized_keyword, safe="") or "all",
+        "chinese-sub" if has_chinese_sub else "all-sub",
         page,
         limit,
     )
@@ -472,12 +474,23 @@ def refresh_daily_recommendations(
         _refresh_lock.release()
 
 
+def _has_chinese_subtitle(tags: list[str] | None) -> bool:
+    # Match explicit Chinese-subtitle badges from the recommendation list.
+    # “含磁链” or a generic “含字幕” alone does not establish Chinese subtitles.
+    accepted = {"含中字磁链", "含中文字幕磁链", "含中字", "中字", "中文字幕", "含中文字幕", "中文简体字幕", "中文繁体字幕"}
+    return any(
+        isinstance(tag, str) and tag.strip().replace("鏈", "链").replace("簡", "简").replace("體", "体") in accepted
+        for tag in tags or []
+    )
+
+
 def list_daily_recommendations(
     db: Session,
     *,
     today: date | None = None,
     kind: str | None = None,
     keyword: str | None = None,
+    has_chinese_sub: bool = False,
     page: int = 1,
     limit: int = 24,
 ) -> dict[str, Any]:
@@ -489,6 +502,7 @@ def list_daily_recommendations(
         current_day=current_day,
         kind=kind,
         keyword=keyword,
+        has_chinese_sub=has_chinese_sub,
         page=page,
         limit=limit,
     )
@@ -515,6 +529,9 @@ def list_daily_recommendations(
 
     labels_by_id = {row.id: _labels_for_day(row, current_day) for row in ordered}
     ordered = [row for row in ordered if labels_by_id[row.id]]
+    refreshed = max((row.updated_at for row in ordered if row.updated_at is not None), default=None)
+    if has_chinese_sub:
+        ordered = [row for row in ordered if _has_chinese_subtitle(row.tags)]
     counts = {label: 0 for label in DAILY_RECOMMENDATION_KINDS}
     for row in ordered:
         for kind_name in counts:
@@ -537,10 +554,6 @@ def list_daily_recommendations(
     safe_limit = max(1, limit)
     start = (safe_page - 1) * safe_limit
     page_rows = filtered[start : start + safe_limit]
-    refreshed = max(
-        (row.updated_at for row in ordered if row.updated_at is not None),
-        default=None,
-    )
     result = {
         "rows": [serialize_daily_recommendation(row, labels=labels_by_id[row.id]) for row in page_rows],
         "total": total,
