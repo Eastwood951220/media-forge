@@ -228,3 +228,34 @@ def test_serialize_list_item_reads_counts_from_real_result_shapes(db_session, te
     assert without_run.last_run_at is None
     assert without_run.last_run_total is None
     assert without_run.last_run_failed is None
+
+
+def test_crawler_tasks_show_and_filter_synced_libraries_before_pagination(db_session, test_user, other_user):
+    from shared.database.models.content import Movie
+
+    service = CrawlerTaskService(db_session)
+    first = create_task(service.repo, test_user.id, "First", NO_MATCH_URL)
+    second = create_task(service.repo, test_user.id, "Second", NO_MATCH_URL)
+    other = create_task(service.repo, other_user.id, "Other", NO_MATCH_URL)
+    db_session.add_all([
+        Movie(code="T-101", source_name="A", source_task_ids=[first.id, other.id],
+              jellyfin_library_id="one", jellyfin_library_name="影视库一"),
+        Movie(code="T-102", source_name="B", source_task_ids=[first.id, second.id],
+              jellyfin_library_id="two", jellyfin_library_name="影视库二"),
+        Movie(code="T-103", source_name="C", source_task_ids=[first.id],
+              jellyfin_library_id="one", jellyfin_library_name="影视库一"),
+        Movie(code="T-104", source_name="D", source_task_ids=[other.id],
+              jellyfin_library_id="private", jellyfin_library_name="Other owner's library"),
+    ])
+    db_session.commit()
+    data = service.list_tasks(test_user.id, page=1, size=1, jellyfin_library_id="one")
+    assert data["total"] == 1
+    assert data["rows"][0]["id"] == str(first.id)
+    assert data["rows"][0]["jellyfin_libraries"] == [
+        {"id": "one", "name": "影视库一"}, {"id": "two", "name": "影视库二"},
+    ]
+    assert data["jellyfin_library_options"] == [
+        {"id": "one", "name": "影视库一"}, {"id": "two", "name": "影视库二"},
+    ]
+    assert service.list_tasks(test_user.id, page=1, size=1, keyword="Second", jellyfin_library_id="one")["total"] == 0
+    assert service.list_tasks(test_user.id, page=1, size=1, jellyfin_library_id="private")["total"] == 0

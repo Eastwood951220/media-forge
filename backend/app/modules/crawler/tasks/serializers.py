@@ -38,13 +38,14 @@ def serialize_task(task, latest_run=None) -> CrawlTaskRead:
     return data
 
 
-def serialize_task_list_item(task, latest_run=None) -> CrawlTaskListItem:
+def serialize_task_list_item(task, latest_run=None, *, libraries=None) -> CrawlTaskListItem:
     """Serialize a task into the lightweight list-item schema, adding the latest-run summary when available."""
     last_run_total, last_run_failed = _latest_run_counts(latest_run)
     return CrawlTaskListItem(
         id=task.id,
         name=task.name,
         storage_location=task.storage_location,
+        jellyfin_libraries=libraries or [],
         is_skip=task.is_skip,
         urls=[
             TaskUrlListItem(

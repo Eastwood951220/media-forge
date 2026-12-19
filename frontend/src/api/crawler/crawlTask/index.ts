@@ -7,11 +7,10 @@ import type {
   BatchCrawlTaskRunResult,
   CrawlTask,
   CrawlTaskCreateParams,
-  CrawlTaskListItem,
+  CrawlTaskListResponse,
   CrawlTaskUpdateParams,
   DeleteMode,
   DeleteTaskResult,
-  PagedListResponse,
   RunActionAcceptedResponse,
   TaskDictItem,
   TaskUrlRunCreateParams,
@@ -24,8 +23,9 @@ export function getCrawlTasks(params: {
   page: number
   size: number
   keyword?: string
-}): Promise<PagedListResponse<CrawlTaskListItem>> {
-  return request.get<PagedListResponse<CrawlTaskListItem>>(BASE_URL, params)
+  jellyfin_library_id?: string
+}): Promise<CrawlTaskListResponse> {
+  return request.get<CrawlTaskListResponse>(BASE_URL, params)
 }
 
 export function getTaskDict(): Promise<TaskDictItem[]> {

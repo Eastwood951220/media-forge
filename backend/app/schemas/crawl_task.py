@@ -136,6 +136,11 @@ class TaskUrlListItem(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class TaskLibraryMembership(BaseModel):
+    id: str
+    name: str
+
+
 class CrawlTaskListItem(BaseModel):
     """Task row for the paginated list view, with optional latest-run summary."""
 
@@ -144,6 +149,7 @@ class CrawlTaskListItem(BaseModel):
     storage_location: str
     is_skip: bool
     urls: list[TaskUrlListItem]
+    jellyfin_libraries: list[TaskLibraryMembership] = Field(default_factory=list)
     last_run_status: str | None = None
     last_run_at: datetime | None = None
     last_run_total: int | None = None
@@ -156,6 +162,7 @@ class CrawlTaskListResponse(BaseModel):
     """Paginated task list response — static data only."""
 
     rows: list[CrawlTaskListItem]
+    jellyfin_library_options: list[TaskLibraryMembership] = Field(default_factory=list)
     total: int
     page: int
     size: int

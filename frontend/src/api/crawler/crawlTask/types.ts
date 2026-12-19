@@ -11,11 +11,17 @@ export interface TaskUrlEntry {
   url_name?: string | null
 }
 
+export interface TaskLibraryMembership {
+  id: string
+  name: string
+}
+
 export interface CrawlTask {
   id: string
   _id?: string
   name: string
   storage_location: string
+  jellyfin_libraries?: TaskLibraryMembership[]
   urls: TaskUrlEntry[]
   is_skip: boolean
   status: string
@@ -188,6 +194,7 @@ export interface CrawlTaskListItem {
   id: string
   name: string
   storage_location: string
+  jellyfin_libraries?: TaskLibraryMembership[]
   is_skip: boolean
   urls: TaskUrlListItem[]
   last_run_status?: string | null
@@ -202,4 +209,8 @@ export interface PagedListResponse<T> {
   total: number
   page: number
   size: number
+}
+
+export interface CrawlTaskListResponse extends PagedListResponse<CrawlTaskListItem> {
+  jellyfin_library_options?: TaskLibraryMembership[]
 }

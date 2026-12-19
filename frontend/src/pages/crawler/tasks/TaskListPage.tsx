@@ -63,6 +63,7 @@ function TaskListPage() {
     refreshList,
     runtimeByTaskId,
     taskSnapshotReady,
+    libraryOptions,
     tasks,
   } = useTaskListData()
 
@@ -173,6 +174,12 @@ function TaskListPage() {
 
   const keyword = useTaskListQueryStore((state) => state.keyword)
   const setKeyword = useTaskListQueryStore((state) => state.setKeyword)
+  const libraryId = useTaskListQueryStore((state) => state.libraryId)
+  const setLibraryId = useTaskListQueryStore((state) => state.setLibraryId)
+  const handleLibraryChange = useCallback((id?: string) => {
+    setLibraryId(id)
+    setSelectedTaskIds([])
+  }, [setLibraryId])
 
   const handleKeywordChange = useCallback((nextKeyword: string) => {
     // Page-1 reset happens in useTaskListData when the keyword changes.
@@ -415,6 +422,9 @@ function TaskListPage() {
           runtimeReady={taskSnapshotReady}
           keyword={keyword}
           onKeywordChange={handleKeywordChange}
+          libraryId={libraryId}
+          libraryOptions={libraryOptions}
+          onLibraryChange={handleLibraryChange}
           selectedTaskIds={selectedTaskIds}
           onSelectedTaskIdsChange={setSelectedTaskIds}
           onBatchRunClick={openBatchRunConfirm}

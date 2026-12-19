@@ -34,7 +34,7 @@ export const queryKeys = {
   },
   crawlerTasks: {
     all: () => ['crawlerTasks'] as const,
-    list: (params: { page: number; size: number; keyword?: string }) =>
+    list: (params: { page: number; size: number; keyword?: string; jellyfin_library_id?: string }) =>
       ['crawlerTasks', params] as const,
   },
   movies: {

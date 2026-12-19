@@ -62,6 +62,7 @@ export default function JellyfinConfigSection({ configured, maskedKey, save }: P
         const result = await syncJellyfinWatch()
         void queryClient.invalidateQueries({ queryKey: ['jellyfin', 'librarySnapshot'] })
         void queryClient.invalidateQueries({ queryKey: ['scrapingTasks'] })
+        void queryClient.invalidateQueries({ queryKey: ['crawlerTasks'] })
         void queryClient.invalidateQueries({ queryKey: ['movies'] })
         message.success(`已同步 ${result.matched_count} 部电影的观看状态`)
       }

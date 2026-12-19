@@ -9,9 +9,9 @@ import {
   UserOutlined,
   UserAddOutlined,
 } from '@ant-design/icons'
-import { Button, Checkbox, Dropdown, Empty, Input, Pagination, Popover, Space, Spin, Switch, Tag, Tooltip, Typography } from 'antd'
+import { Button, Checkbox, Dropdown, Empty, Input, Pagination, Popover, Select, Space, Spin, Switch, Tag, Tooltip, Typography } from 'antd'
 import type { MenuProps } from 'antd'
-import type { CrawlTask, CrawlTaskRuntimeSnapshot, TaskRuntimeStatus } from '@/api/crawler/crawlTask/types'
+import type { CrawlTask, CrawlTaskRuntimeSnapshot, TaskRuntimeStatus, TaskLibraryMembership } from '@/api/crawler/crawlTask/types'
 import type { CrawlMode } from '@/api/crawler/crawlerRun/types'
 import styles from '../TaskPages.module.less'
 import {useNavigate} from "@tanstack/react-router";
@@ -24,6 +24,9 @@ type TaskListCardsProps = {
   runtimeReady: boolean
   keyword: string
   onKeywordChange: (keyword: string) => void
+  libraryId?: string
+  libraryOptions?: TaskLibraryMembership[]
+  onLibraryChange?: (id?: string) => void
   selectedTaskIds: string[]
   onSelectedTaskIdsChange: (ids: string[]) => void
   onBatchRunClick: () => void
@@ -85,7 +88,7 @@ function UrlNameTag({ name, className }: { name: string; className?: string }) {
   )
 }
 
-function UrlNameTags({ urlNames }: { urlNames: string[] }) {
+function UrlNameTags({ urlNames, title = "全部 URL 名称" }: { urlNames: string[]; title?: string }) {
   if (urlNames.length === 0) {
     return <Typography.Text type="secondary">-</Typography.Text>
   }
@@ -120,7 +123,7 @@ function UrlNameTags({ urlNames }: { urlNames: string[] }) {
             ))}
           </div>
         }
-        title="全部 URL 名称"
+        title={title}
         trigger="hover"
         placement="bottomLeft"
       >
@@ -246,6 +249,12 @@ function TaskCard({
           <Typography.Text className={styles.taskMetaValue}>{task.storage_location || '-'}</Typography.Text>
         </div>
         <div className={styles.taskMetaRow}>
+          <span className={styles.taskMetaLabel}>影视库</span>
+          {task.jellyfin_libraries?.length ? (
+            <UrlNameTags title="全部影视库" urlNames={task.jellyfin_libraries.map((library) => library.name)} />
+          ) : <Typography.Text type="secondary">未匹配</Typography.Text>}
+        </div>
+        <div className={styles.taskMetaRow}>
           <span className={styles.taskMetaLabel}>URL 名称</span>
           <UrlNameTags urlNames={urlNames} />
         </div>
@@ -367,6 +376,9 @@ function TaskListCards({
   runtimeReady,
   keyword,
   onKeywordChange,
+  libraryId,
+  libraryOptions = [],
+  onLibraryChange,
   selectedTaskIds,
   onSelectedTaskIdsChange,
   onBatchRunClick,
@@ -404,6 +416,17 @@ function TaskListCards({
             value={keyword}
             onChange={(event) => onKeywordChange(event.target.value)}
             className={styles.taskSearchInput}
+          />
+          <Select<string>
+            aria-label="影视库筛选"
+            placeholder="影视库筛选"
+            value={libraryId}
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            options={libraryOptions.map((library) => ({ value: library.id, label: library.name }))}
+            onChange={onLibraryChange}
+            style={{ minWidth: 160 }}
           />
         </div>
         <div className={styles.taskListToolbarActions}>

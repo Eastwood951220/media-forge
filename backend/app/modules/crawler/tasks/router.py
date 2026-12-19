@@ -28,6 +28,7 @@ def list_tasks(
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=160),
     keyword: str | None = Query(default=None, max_length=200),
+    jellyfin_library_id: str | None = Query(default=None, max_length=100),
 ) -> dict:
     service = CrawlerTaskService(db)
     return success(
@@ -36,6 +37,7 @@ def list_tasks(
             page=page,
             size=size,
             keyword=keyword,
+            jellyfin_library_id=jellyfin_library_id,
         )
     )
 

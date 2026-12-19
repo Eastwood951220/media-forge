@@ -92,6 +92,21 @@ describe('useTaskListData', () => {
     expect(getCrawlTasks).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'prestige' }))
   })
 
+  it('resets pagination and passes library filtering with the keyword', async () => {
+    vi.mocked(getCrawlTasks).mockResolvedValue({
+      rows: [], total: 0, page: 1, size: 20, jellyfin_library_options: [{ id: 'one', name: '库一' }],
+    })
+    act(() => useTaskListQueryStore.getState().setKeyword('test'))
+    const { result } = renderHook(() => useTaskListData(), { wrapper })
+    await waitFor(() => expect(result.current.libraryOptions).toEqual([{ id: 'one', name: '库一' }]))
+    act(() => result.current.setCurrent(3))
+    act(() => useTaskListQueryStore.getState().setLibraryId('one'))
+    await waitFor(() => expect(getCrawlTasks).toHaveBeenLastCalledWith({
+      page: 1, size: 20, keyword: 'test', jellyfin_library_id: 'one',
+    }))
+    expect(result.current.current).toBe(1)
+  })
+
   it('keeps pagination when the task list hook is mounted again', async () => {
     vi.mocked(getCrawlTasks).mockResolvedValue({ rows: [], total: 80, page: 1, size: 20 } as never)
 

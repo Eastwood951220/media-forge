@@ -43,7 +43,8 @@ export function useTaskListData() {
 
   const keyword = useTaskListQueryStore((state) => state.keyword)
   const normalizedKeyword = keyword.trim()
-  const searchKey = normalizedKeyword
+  const libraryId = useTaskListQueryStore((state) => state.libraryId)
+  const searchKey = libraryId ? JSON.stringify([normalizedKeyword, libraryId]) : normalizedKeyword
   const [pagination, setPagination] = useSessionListState(TASK_LIST_STATE_CACHE_KEY, {
     current: 1,
     pageSize: 20,
@@ -76,8 +77,9 @@ export function useTaskListData() {
       page: current,
       size: pageSize,
       ...(normalizedKeyword ? { keyword: normalizedKeyword } : {}),
+      ...(libraryId ? { jellyfin_library_id: libraryId } : {}),
     }),
-    [current, normalizedKeyword, pageSize],
+    [current, normalizedKeyword, pageSize, libraryId],
   )
 
   const listQuery = useQuery({
@@ -220,6 +222,7 @@ export function useTaskListData() {
     refreshList,
     runtimeByTaskId,
     taskSnapshotReady,
+    libraryOptions: listQuery.data?.jellyfin_library_options ?? [],
     tasks,
   }
 }

@@ -97,6 +97,18 @@ describe('TaskListCards action alignment', () => {
     useCrawlerRuntimeStore.getState().reset()
   })
 
+  it('shows task library memberships and the library filter', () => {
+    renderCards({
+      tasks: [{ ...baseTask, jellyfin_libraries: [{ id: 'one', name: '库一' }, { id: 'two', name: '库二' }] }],
+      libraryOptions: [{ id: 'one', name: '库一' }, { id: 'two', name: '库二' }],
+      onLibraryChange: vi.fn(),
+    })
+    expect(screen.getByText('影视库')).toBeInTheDocument()
+    expect(screen.getByText('库一')).toBeInTheDocument()
+    expect(screen.getByText('库二')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '影视库筛选' })).toBeInTheDocument()
+  })
+
   it('renders primary and maintenance action groups for task cards', () => {
     const { container } = renderCards()
 

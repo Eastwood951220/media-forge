@@ -8,6 +8,7 @@ from backend.app.models.crawl_task import CrawlTask, CrawlTaskUrl
 from backend.app.models.enums import TaskStatus
 from backend.app.repositories.base import BaseRepository
 from backend.app.schemas.crawl_task import TaskUrlEntryCreate
+from shared.database.models.content import Movie
 from scraper.tasks.task_utils import build_final_url, determine_source
 
 
@@ -45,6 +46,37 @@ class CrawlTaskRepository(BaseRepository):
         )
         return self._apply_keyword_filter(query, keyword)
 
+    def jellyfin_library_map(self, owner_id: uuid.UUID) -> dict:
+        """Map owned crawler tasks to the current libraries of their source movies."""
+        owned = self.session.query(CrawlTask.id).filter(
+            CrawlTask.owner_id == owner_id, CrawlTask.is_system.is_(False)
+        )
+        if self.session.get_bind().dialect.name == "postgresql":
+            membership = self.session.query(
+                func.unnest(Movie.source_task_ids).label("task_id"),
+                Movie.jellyfin_library_id.label("library_id"),
+                Movie.jellyfin_library_name.label("library_name"),
+            ).filter(Movie.jellyfin_library_id.is_not(None)).subquery()
+            rows = self.session.query(
+                membership.c.task_id, membership.c.library_id, membership.c.library_name,
+            ).filter(membership.c.task_id.in_(owned)).distinct().all()
+        else:
+            owned_ids = {str(task_id) for task_id, in owned.all()}
+            rows = [
+                (task_id, library_id, library_name)
+                for task_ids, library_id, library_name in self.session.query(
+                    Movie.source_task_ids, Movie.jellyfin_library_id, Movie.jellyfin_library_name,
+                ).filter(Movie.jellyfin_library_id.is_not(None))
+                for task_id in (task_ids or []) if str(task_id) in owned_ids
+            ]
+        result = {}
+        for task_id, library_id, name in rows:
+            result.setdefault(uuid.UUID(str(task_id)), {})[library_id] = name or library_id
+        return {
+            task_id: [{"id": library_id, "name": name} for library_id, name in sorted(libraries.items())]
+            for task_id, libraries in result.items()
+        }
+
     def get_by_owner(
         self,
         owner_id: uuid.UUID,
@@ -52,22 +84,27 @@ class CrawlTaskRepository(BaseRepository):
         page: int,
         size: int,
         keyword: str | None = None,
+        task_ids: list[uuid.UUID] | None = None,
     ) -> list[CrawlTask]:
-        query = self._owner_query(owner_id, keyword).order_by(
-            CrawlTask.created_at.desc()
-        )
+        query = self._owner_query(owner_id, keyword)
+        if task_ids is not None:
+            query = query.filter(CrawlTask.id.in_(task_ids))
+        query = query.order_by(CrawlTask.created_at.desc(), CrawlTask.id.desc())
         return query.offset((page - 1) * size).limit(size).all()
 
     def count_by_owner(
         self,
         owner_id: uuid.UUID,
         keyword: str | None = None,
+        task_ids: list[uuid.UUID] | None = None,
     ) -> int:
         query = self.session.query(CrawlTask).filter(
             CrawlTask.owner_id == owner_id,
             CrawlTask.is_system.is_(False),
         )
         query = self._apply_keyword_filter(query, keyword)
+        if task_ids is not None:
+            query = query.filter(CrawlTask.id.in_(task_ids))
         return query.with_entities(func.count(CrawlTask.id)).scalar() or 0
 
     def get_owned(self, task_id: uuid.UUID, owner_id: uuid.UUID) -> CrawlTask | None:

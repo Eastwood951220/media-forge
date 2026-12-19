@@ -76,12 +76,22 @@ class CrawlerTaskService:
         page: int,
         size: int,
         keyword: str | None = None,
+        jellyfin_library_id: str | None = None,
     ) -> dict:
-        rows = self.repo.get_by_owner(owner_id, page=page, size=size, keyword=keyword)
-        total = self.repo.count_by_owner(owner_id, keyword=keyword)
+        from backend.app.modules.jellyfin.sync import library_snapshot_valid
+
+        library_map = self.repo.jellyfin_library_map(owner_id) if library_snapshot_valid(self.db) else {}
+        options = {library["id"]: library for libraries in library_map.values() for library in libraries}
+        task_ids = None if not jellyfin_library_id else [
+            task_id for task_id, libraries in library_map.items()
+            if any(library["id"] == jellyfin_library_id for library in libraries)
+        ]
+        rows = self.repo.get_by_owner(owner_id, page=page, size=size, keyword=keyword, task_ids=task_ids)
+        total = self.repo.count_by_owner(owner_id, keyword=keyword, task_ids=task_ids)
         latest_runs = self.repo.get_latest_runs_by_task_ids([row.id for row in rows])
         data = CrawlTaskListResponse(
-            rows=[serialize_task_list_item(row, latest_runs.get(row.id)) for row in rows],
+            rows=[serialize_task_list_item(row, latest_runs.get(row.id), libraries=library_map.get(row.id)) for row in rows],
+            jellyfin_library_options=[options[key] for key in sorted(options)],
             total=total,
             page=page,
             size=size,
