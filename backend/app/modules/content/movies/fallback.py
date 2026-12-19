@@ -3,7 +3,7 @@ from __future__ import annotations
 from backend.app.modules.content.movies.filters import CRACKED_MAGNET_TAGS, MovieListFilters, split_csv
 from backend.app.modules.content.movies.storage_status import normalized_movie_storage_status
 from shared.database.models.content import Movie
-from shared.common.magnet_variants import is_ltx
+from shared.common.magnet_variants import has_chinese_code_suffix, is_ltx
 
 
 def movie_matches(movie: Movie, filters: MovieListFilters) -> bool:
@@ -62,7 +62,7 @@ def movie_matches(movie: Movie, filters: MovieListFilters) -> bool:
         return False
     if filters.magnet_type:
         magnets = [magnet for magnet in (movie.magnets or []) if (magnet.magnet_url or "").strip()]
-        has_sub = any(magnet.has_chinese_sub for magnet in magnets)
+        has_sub = any(magnet.has_chinese_sub or has_chinese_code_suffix(magnet.name) for magnet in magnets)
         has_ltx = any(is_ltx(magnet.name, magnet.tags) for magnet in magnets)
         has_cracked = has_ltx or any(set(magnet.tags or []).intersection(CRACKED_MAGNET_TAGS) for magnet in magnets)
         if filters.magnet_type == "ltx" and not has_ltx:

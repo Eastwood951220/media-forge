@@ -4,7 +4,9 @@ import re
 from datetime import datetime
 from pathlib import PurePosixPath
 
-from shared.common.magnet_variants import LTX_TAG, has_ltx_subtitle, is_ltx
+from shared.common.magnet_variants import (
+    CODE_VARIANT_PATTERN, LTX_TAG, has_chinese_code_suffix, has_ltx_subtitle, is_ltx,
+)
 
 CHINESE_TAG_KEYWORDS = ("字幕", "中文字幕", "中字", "中文")
 UNCENSORED_TAG_KEYWORDS = ("破解", "无码", "无码破解")
@@ -127,11 +129,18 @@ def order_selected_videos_for_rename(videos: list[dict]) -> list[dict]:
 def storage_magnet_tags(magnet: dict, names: list[str] | None = None) -> list[str]:
     tags = list(magnet.get("tags") or [])
     candidates = [magnet.get("name") or "", *(names or [])]
+    if any(has_chinese_code_suffix(name) for name in candidates) and "中文字幕" not in tags:
+        tags.append("中文字幕")
+    if any(
+        match.group(1).upper() == "UC"
+        for name in candidates for match in re.finditer(CODE_VARIANT_PATTERN, name, re.I)
+    ) and "破解" not in tags:
+        tags.append("破解")
     if is_ltx(tags=tags) or any(is_ltx(name) for name in candidates):
         if LTX_TAG not in tags:
             tags.append(LTX_TAG)
         if magnet.get("has_chinese_sub") or any(
-            has_ltx_subtitle(name) or re.search(r"-(?:UC|C)(?:[.\s_-]|$)", name, re.I)
+            has_ltx_subtitle(name)
             or any(keyword in name for keyword in CHINESE_TAG_KEYWORDS)
             for name in candidates
         ):

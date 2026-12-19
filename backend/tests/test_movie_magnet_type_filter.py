@@ -86,3 +86,38 @@ def test_ltx_filter_postgresql_statement_matches_magnet_metadata():
     assert "array_to_string(movie_magnets.tags" in sql
     assert "btrim(movie_magnets.magnet_url)" in sql
     assert "%ltx%" in compiled.params.values()
+
+
+def test_old_magnets_with_subtitle_suffixes_are_filterable(client, db_session, auth_headers):
+    movie_ids = {}
+    for suffix in ("UC", "C", "U", "CD1"):
+        movie = Movie(code=suffix, source_url=f"https://example.test/{suffix}")
+        db_session.add(movie)
+        db_session.flush()
+        movie_ids[suffix] = movie.id
+        db_session.add(MovieMagnet(
+            movie_id=movie.id, dedupe_key=suffix, name=f"SDDE-777-{suffix}.LTX.torrent",
+            tags=["高清"], magnet_url="magnet:?xt=urn:btih:example", has_chinese_sub=False,
+        ))
+    db_session.commit()
+    response = client.get("/api/content/movies?magnet_type=chinese_sub", headers=auth_headers)
+    assert response.status_code == HTTPStatus.OK
+    assert {row["code"] for row in response.json()["rows"]} == {"UC", "C"}
+    for suffix, movie_id in movie_ids.items():
+        detail = client.get(f"/api/content/movies/{movie_id}", headers=auth_headers)
+        assert detail.status_code == HTTPStatus.OK
+        assert detail.json()["data"]["magnets"][0]["has_chinese_sub"] is (suffix in {"UC", "C"})
+
+
+def test_subtitle_suffix_filter_postgresql_statement_matches_legacy_names():
+    from sqlalchemy.dialects import postgresql
+    from backend.app.modules.content.movies.filters import MovieListFilters
+    from backend.app.modules.content.movies.sql_builder import build_movie_list_statement
+    from shared.common.magnet_variants import CHINESE_SUFFIX_PATTERN
+
+    statement = build_movie_list_statement(
+        MovieListFilters(magnet_type="chinese_sub"), sort_by="code", sort_order=1, dialect_name="postgresql"
+    )
+    compiled = statement.compile(dialect=postgresql.dialect())
+    assert "movie_magnets.name ~*" in str(compiled)
+    assert CHINESE_SUFFIX_PATTERN in compiled.params.values()

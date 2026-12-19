@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from shared.database.models.content import MovieMagnet
 
 from backend.app.modules.content.movies.magnet_identity import build_magnet_dedupe_key, extract_info_hash
-from backend.app.modules.content.movies.magnet_scoring import compute_magnet_weight, parse_size_mb
+from backend.app.modules.content.movies.magnet_scoring import compute_magnet_weight, has_chinese_sub, parse_size_mb
 
 
 def _to_float(value: Any) -> float | None:
@@ -37,6 +37,10 @@ def normalize_magnet(movie_id: UUID, magnet: dict[str, Any]) -> dict[str, Any] |
     if not isinstance(tags, list):
         tags = []
 
+    has_sub = has_chinese_sub(magnet)
+    if has_sub and not any("字幕" in str(tag) or "中字" in str(tag) for tag in tags):
+        tags = [*tags, "中文字幕"]
+
     size_mb = _to_float(magnet.get("size"))
     if size_mb is None:
         size_mb = parse_size_mb(size_text)
@@ -51,7 +55,7 @@ def normalize_magnet(movie_id: UUID, magnet: dict[str, Any]) -> dict[str, Any] |
         "file_count": magnet.get("file_count"),
         "file_text": file_text,
         "tags": tags,
-        "has_chinese_sub": bool(magnet.get("has_chinese_sub")),
+        "has_chinese_sub": has_sub,
         "weight": compute_magnet_weight(magnet),
         "date": magnet.get("date") or "",
         "selected": False,

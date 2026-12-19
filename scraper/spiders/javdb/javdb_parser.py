@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from shared.common.magnet_variants import LTX_TAG, has_ltx_subtitle, is_ltx
+from shared.common.magnet_variants import CODE_VARIANT_PATTERN, LTX_TAG, has_ltx_subtitle, is_ltx
 
 from scraper.core.utils import clean_text, parse_size
 from scraper.spiders.javdb.javdb_constants import (
@@ -107,7 +107,7 @@ UNCENSORED_KEYWORDS = ("无码破解", "无码", "破解")
 TAGS_FILTER_KEYWORDS = ("含磁鏈", "含磁链", "含字幕")
 
 # Code suffixes: -C = Chinese subtitle, -U = uncensored, -UC = both
-_SUFFIX_RE = re.compile(r"-(UC|C|U)(?:\.|$)", re.IGNORECASE)
+_SUFFIX_RE = re.compile(CODE_VARIANT_PATTERN, re.IGNORECASE)
 
 
 def derive_magnet_tags(
@@ -137,8 +137,7 @@ def derive_magnet_tags(
             break
 
     # Suffix-based: parse code suffixes from the name
-    match = _SUFFIX_RE.search(name)
-    if match:
+    for match in _SUFFIX_RE.finditer(name):
         suffix = match.group(1).upper()
         if suffix == "UC":
             if "中文字幕" not in tags:

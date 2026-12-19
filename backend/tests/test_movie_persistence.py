@@ -321,3 +321,19 @@ def test_append_source_task_ids_for_codes_adds_unique_ids_to_existing_movies() -
     assert [str(value) for value in second.source_task_ids] == [str(existing_task_id), str(task_id)]
 
     session.close()
+
+
+def test_magnet_normalization_recognizes_subtitle_code_suffixes():
+    from uuid import uuid4
+    from backend.app.modules.content.movies.magnet_persistence import normalize_magnet
+
+    for suffix in ("UC", "C", "uc", "c"):
+        document = normalize_magnet(uuid4(), {
+            "name": f"SDDE-777-{suffix}.LTX模型破解.torrent",
+            "tags": ["高清"], "has_chinese_sub": False,
+        })
+        assert document["has_chinese_sub"] is True
+        assert "中文字幕" in document["tags"]
+    for suffix in ("U", "CD1", "COVER"):
+        document = normalize_magnet(uuid4(), {"name": f"SDDE-777-{suffix}.LTX.torrent"})
+        assert document["has_chinese_sub"] is False

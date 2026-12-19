@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, lazyload
 from backend.app.modules.content.movies.filters import CRACKED_MAGNET_TAGS, MovieListFilters, split_csv
 from backend.app.modules.content.movies.storage_status import normalized_storage_status_expression
 from shared.database.models.content import Movie, MovieMagnet
+from shared.common.magnet_variants import CHINESE_SUFFIX_PATTERN
 
 ALLOWED_SORT_FIELDS = {
     "created_at": Movie.created_at,
@@ -162,7 +163,8 @@ def build_movie_list_statement(
                 select(MovieMagnet.id).where(
                     MovieMagnet.movie_id == Movie.id,
                     func.btrim(MovieMagnet.magnet_url) != "",
-                    MovieMagnet.has_chinese_sub.is_(True),
+                    or_(MovieMagnet.has_chinese_sub.is_(True),
+                        MovieMagnet.name.op("~*")(CHINESE_SUFFIX_PATTERN)),
                 ).exists()
             )
         if filters.magnet_type in ("cracked", "both"):

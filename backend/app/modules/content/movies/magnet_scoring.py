@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from shared.common.magnet_variants import has_chinese_code_suffix
+
 
 def parse_size_mb(value: Any) -> float:
     if isinstance(value, (int, float)):
@@ -26,7 +28,7 @@ def has_chinese_sub(magnet: dict[str, Any]) -> bool:
     if any("字幕" in str(tag) or "中字" in str(tag) for tag in tags):
         return True
     title = (magnet.get("title") or magnet.get("name") or "").lower()
-    return any(keyword in title for keyword in ["chs", "cht", "chinese", "中字", "中文", "字幕"])
+    return has_chinese_code_suffix(title) or any(keyword in title for keyword in ["chs", "cht", "chinese", "中字", "中文", "字幕"])
 
 
 def compute_magnet_weight(magnet: dict[str, Any]) -> int:

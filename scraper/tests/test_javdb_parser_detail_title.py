@@ -178,3 +178,18 @@ def test_detail_category_does_not_mark_ordinary_magnets_as_ltx():
     assert parsed["tags"] == ["LTX破解"]
     assert "LTX破解" not in parsed["magnets"][0]["tags"]
     assert "LTX破解" in parsed["magnets"][1]["tags"]
+
+
+def test_code_subtitle_suffix_before_ltx_marker_without_subtitle_tag():
+    from scraper.spiders.javdb.javdb_parser import derive_magnet_tags
+
+    for name in (
+        "SDDE-777-UC.LTX模型破解.torrent", "SDDE-777-C.LTX模型破解.torrent",
+        "SDDE-777-c [LTX]", "[LTX] SDDE-777-uc", "SDDE-777-UC.torrent",
+        "SDDE-777-C",
+    ):
+        tags, has_sub = derive_magnet_tags(name, ["高清"])
+        assert has_sub, name
+        assert "中文字幕" in tags
+    for name in ("SDDE-777-U.LTX.torrent", "SDDE-777-CD1.LTX.torrent"):
+        assert not derive_magnet_tags(name, ["高清"])[1]

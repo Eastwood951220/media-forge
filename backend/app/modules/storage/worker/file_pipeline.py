@@ -23,7 +23,7 @@ def run_found_files_pipeline(
     download_folder: str,
     config: dict,
 ) -> bool:
-    # The provider can reveal LTX only after downloading, even for an unmarked magnet.
+    # The provider can reveal variant/subtitle markers only after downloading.
     classified = classify_scanned_files(scan_found_files(found_files), config)
     selected, _ = dedupe_quality_variants(classified.selected_videos)
     tags = storage_magnet_tags(magnet, [video["name"] for video in selected])
@@ -31,7 +31,7 @@ def run_found_files_pipeline(
     folder = code_folder_from_filename(build_video_filename(
         context.subtask.movie_code, f"{context.subtask.movie_code}.mp4", tags, 0, 1
     ))
-    if folder.endswith(("-LTX", "-LTXC")):
+    if folder.endswith(("-LTX", "-LTXC", "-C", "-UC")):
         target_paths = [str(PurePosixPath(path).with_name(folder)) for path in target_paths]
         context.subtask.target_paths = target_paths
     sources = [str(PurePosixPath(file["path"]).parent) for file in found_files]

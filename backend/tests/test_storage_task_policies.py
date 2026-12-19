@@ -153,3 +153,14 @@ def test_ltx_storage_target_and_index_recognize_variant():
     assert _compatible_ltx_variant("ABC-123-LTXC-CD1.mp4", plan.target_paths)
     assert not _compatible_ltx_variant("ABC-123-LTX.mp4", plan.target_paths)
     assert not _compatible_ltx_variant("ABC-123-UC.mp4", plan.target_paths)
+
+
+def test_code_subtitle_suffix_is_preserved_in_ltx_storage():
+    from backend.app.modules.storage.tasks.policies import storage_magnet_tags
+
+    for suffix in ("UC", "C", "uc", "c"):
+        name = f"SDDE-777-{suffix}.LTX模型破解.torrent"
+        tags = storage_magnet_tags({"name": name, "tags": ["高清"]})
+        assert build_video_filename("SDDE-777", "video.mp4", tags, 0, 1) == "SDDE-777-LTXC.mp4"
+    assert build_video_filename("SDDE-777", "SDDE-777-UC.mp4", [], 0, 1) == "SDDE-777-UC.mp4"
+    assert build_video_filename("SDDE-777", "SDDE-777-C.mp4", [], 0, 1) == "SDDE-777-C.mp4"

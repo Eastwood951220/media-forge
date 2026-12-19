@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.modules.content.movies.storage_status import normalized_movie_storage_status
 from shared.database.models.content import Movie
+from shared.common.magnet_variants import has_chinese_code_suffix
 
 
 def build_movie_storage_location_map(db: Session, movies: list[Movie]) -> dict[str, list[str]]:
@@ -137,7 +138,7 @@ def serialize_movie(
                 "file_count": magnet.file_count,
                 "file_text": magnet.file_text or "",
                 "tags": magnet.tags or [],
-                "has_chinese_sub": bool(magnet.has_chinese_sub),
+                "has_chinese_sub": bool(magnet.has_chinese_sub or has_chinese_code_suffix(magnet.name)),
                 "date": magnet.date or "",
                 "dedupe_key": magnet.dedupe_key or "",
                 "weight": magnet.weight or 0,

@@ -11,3 +11,10 @@
 - `cd frontend && pnpm exec vitest run src/pages/content/movies/__tests__/movie-magnet-filter.test.ts`：3 passed，退出 0。
 - `cd frontend && pnpm build`：退出 0，既有大 chunk 警告。
 - PostgreSQL 查询构造通过编译测试；未连接生产数据库、未抓取在线页面、未执行真实下载/云存储写入或部署。
+
+## 补充：-UC/-C 字幕规则
+
+编号后的 `-UC` 或 `-C`（大小写不敏感，可后接点号、空白、下划线、连字符或名称结束）即表示中文字幕，即使网页未展示字幕标签。例如 `SDDE-777-UC.LTX模型破解.torrent` 和 `SDDE-777-C.LTX模型破解.torrent` 均入库为 `SDDE-777-LTXC`。单独 `-U`、`-CD1` 不表示有字幕。保存、权重、详情和历史记录的字幕筛选均识别该命名约定，无需重抓历史磁力。
+
+- 后端电影 API、持久化、存储策略/流水线、计划规则及爬虫相关测试：155 passed（3 个弃用警告）。
+- 新增历史磁力详情断言及 PostgreSQL 查询编译断言后，磁力筛选专项：6 passed（2 个弃用警告）；未连接生产数据库。
