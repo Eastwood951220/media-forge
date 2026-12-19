@@ -48,6 +48,7 @@ DAILY_RECOMMENDATION_LABEL_TEXTS = {
     "yesterday_first": "昨日首种",
 }
 _TODAY_LABELS = {"today_new", "today_first"}
+_MAGNET_UPDATE_LABELS = {"today_new", "yesterday_new"}
 _ROLLOVER_LABEL_MAP = {
     "today_new": "yesterday_new",
     "today_first": "yesterday_first",
@@ -545,7 +546,16 @@ def save_daily_recommendations(
             if movie is None and row.source_url:
                 movie = db.scalar(select(Movie).where(Movie.source_url == row.source_url))
 
-            if movie is None:
+            should_update_magnets = (
+                movie is not None
+                and row.movie_id is not None
+                and any(
+                    label in _MAGNET_UPDATE_LABELS
+                    for label in (row.labels or [])
+                )
+            )
+
+            if movie is None or should_update_magnets:
                 detail = _fetch_recommendation_movie_detail(active_spider, row)
                 cleaned = MoviePipeline().process_item(_build_movie_document(row, detail))
                 if not cleaned:
@@ -553,10 +563,12 @@ def save_daily_recommendations(
                 matched = match_tasks_for_movie(matchable_tasks, cleaned)
                 if matched:
                     task_ids = [task.id for task in matched]
-                else:
+                elif movie is None or not (movie.source_task_ids or []):
                     if default_task is None:
                         default_task = ensure_default_task(db, user_id)
                     task_ids = [default_task.id]
+                else:
+                    task_ids = []
                 cleaned["source_task_ids"] = task_ids
                 cleaned["source_task_url_ids"] = []
                 movie_id = upsert_movie_with_magnets(db, cleaned)
