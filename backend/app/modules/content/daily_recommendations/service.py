@@ -14,6 +14,13 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.daily_recommendation import DailyRecommendation
 from backend.app.modules.content.movies.persistence import upsert_movie_with_magnets
+from backend.app.modules.content.daily_recommendations.task_assignment import (
+    ensure_default_task,
+    load_matchable_tasks,
+    match_tasks_for_movie,
+    merge_source_task_ids,
+    movie_match_payload,
+)
 from backend.app.modules.storage.tasks.schemas import StorageBatchPushRequest
 from scraper.core.security import detect_access_state
 from scraper.fetchers.site_fetcher import build_site_fetcher
@@ -524,10 +531,11 @@ def save_daily_recommendations(
     user_id: uuid.UUID,
     spider: Any = None,
 ) -> list[DailyRecommendation]:
-    del user_id  # owner is carried by the creator context in the API layer
     rows = _load_rows_in_order(db, ids)
     active_spider = spider or JavdbSpider(build_site_fetcher("javdb"))
     now = datetime.now(TZ)
+    matchable_tasks = load_matchable_tasks(db, user_id)
+    default_task = None
 
     try:
         for row in rows:
@@ -542,8 +550,24 @@ def save_daily_recommendations(
                 cleaned = MoviePipeline().process_item(_build_movie_document(row, detail))
                 if not cleaned:
                     raise RecommendationFetchError("获取 JavDB 详情失败: 详情解析结果为空")
+                matched = match_tasks_for_movie(matchable_tasks, cleaned)
+                if matched:
+                    task_ids = [task.id for task in matched]
+                else:
+                    if default_task is None:
+                        default_task = ensure_default_task(db, user_id)
+                    task_ids = [default_task.id]
+                cleaned["source_task_ids"] = task_ids
+                cleaned["source_task_url_ids"] = []
                 movie_id = upsert_movie_with_magnets(db, cleaned)
             else:
+                matched = match_tasks_for_movie(matchable_tasks, movie_match_payload(movie))
+                if matched:
+                    merge_source_task_ids(movie, [task.id for task in matched])
+                elif not (movie.source_task_ids or []):
+                    if default_task is None:
+                        default_task = ensure_default_task(db, user_id)
+                    merge_source_task_ids(movie, [default_task.id])
                 movie_id = movie.id
 
             row.movie_id = movie_id

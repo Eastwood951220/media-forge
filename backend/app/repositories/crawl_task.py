@@ -38,7 +38,10 @@ class CrawlTaskRepository(BaseRepository):
         query = (
             self.session.query(CrawlTask)
             .options(selectinload(CrawlTask.urls))
-            .filter(CrawlTask.owner_id == owner_id)
+            .filter(
+                CrawlTask.owner_id == owner_id,
+                CrawlTask.is_system.is_(False),
+            )
         )
         return self._apply_keyword_filter(query, keyword)
 
@@ -60,7 +63,10 @@ class CrawlTaskRepository(BaseRepository):
         owner_id: uuid.UUID,
         keyword: str | None = None,
     ) -> int:
-        query = self.session.query(CrawlTask).filter(CrawlTask.owner_id == owner_id)
+        query = self.session.query(CrawlTask).filter(
+            CrawlTask.owner_id == owner_id,
+            CrawlTask.is_system.is_(False),
+        )
         query = self._apply_keyword_filter(query, keyword)
         return query.with_entities(func.count(CrawlTask.id)).scalar() or 0
 
@@ -68,7 +74,11 @@ class CrawlTaskRepository(BaseRepository):
         return (
             self.session.query(CrawlTask)
             .options(selectinload(CrawlTask.urls))
-            .filter(CrawlTask.id == task_id, CrawlTask.owner_id == owner_id)
+            .filter(
+                CrawlTask.id == task_id,
+                CrawlTask.owner_id == owner_id,
+                CrawlTask.is_system.is_(False),
+            )
             .first()
         )
 
@@ -197,7 +207,11 @@ class CrawlTaskRepository(BaseRepository):
         return (
             self.session.query(CrawlTask)
             .options(selectinload(CrawlTask.urls))
-            .filter(CrawlTask.owner_id == owner_id, CrawlTask.status == task_status)
+            .filter(
+                CrawlTask.owner_id == owner_id,
+                CrawlTask.status == task_status,
+                CrawlTask.is_system.is_(False),
+            )
             .order_by(CrawlTask.created_at.desc())
             .offset(skip)
             .limit(limit)
@@ -207,7 +221,11 @@ class CrawlTaskRepository(BaseRepository):
     def count_by_status(self, owner_id: uuid.UUID, *, task_status: str) -> int:
         return (
             self.session.query(func.count(CrawlTask.id))
-            .filter(CrawlTask.owner_id == owner_id, CrawlTask.status == task_status)
+            .filter(
+                CrawlTask.owner_id == owner_id,
+                CrawlTask.status == task_status,
+                CrawlTask.is_system.is_(False),
+            )
             .scalar()
             or 0
         )
@@ -215,7 +233,10 @@ class CrawlTaskRepository(BaseRepository):
     def get_owner_stats(self, owner_id: uuid.UUID) -> dict:
         rows = (
             self.session.query(CrawlTask.status, func.count(CrawlTask.id))
-            .filter(CrawlTask.owner_id == owner_id)
+            .filter(
+                CrawlTask.owner_id == owner_id,
+                CrawlTask.is_system.is_(False),
+            )
             .group_by(CrawlTask.status)
             .all()
         )
@@ -231,7 +252,11 @@ class CrawlTaskRepository(BaseRepository):
         return (
             self.session.query(CrawlTask)
             .options(selectinload(CrawlTask.urls))
-            .filter(CrawlTask.id == task_id, CrawlTask.owner_id == owner_id)
+            .filter(
+                CrawlTask.id == task_id,
+                CrawlTask.owner_id == owner_id,
+                CrawlTask.is_system.is_(False),
+            )
             .first()
         )
 
@@ -239,7 +264,10 @@ class CrawlTaskRepository(BaseRepository):
         """Return task ID-to-name mapping for the owner."""
         rows = (
             self.session.query(CrawlTask.id, CrawlTask.name)
-            .filter(CrawlTask.owner_id == owner_id)
+            .filter(
+                CrawlTask.owner_id == owner_id,
+                CrawlTask.is_system.is_(False),
+            )
             .order_by(CrawlTask.name.asc())
             .all()
         )
@@ -248,15 +276,26 @@ class CrawlTaskRepository(BaseRepository):
     def get_enabled_dict_by_owner(self, owner_id: uuid.UUID) -> list[dict[str, str]]:
         rows = (
             self.session.query(CrawlTask.id, CrawlTask.name)
-            .filter(CrawlTask.owner_id == owner_id, CrawlTask.is_skip.is_(False))
+            .filter(
+                CrawlTask.owner_id == owner_id,
+                CrawlTask.is_skip.is_(False),
+                CrawlTask.is_system.is_(False),
+            )
             .order_by(CrawlTask.name.asc())
             .all()
         )
         return [{"id": str(row.id), "name": row.name} for row in rows]
 
     def get_summary_stats(self, owner_id: uuid.UUID) -> dict[str, int]:
-        total = self.session.query(func.count(CrawlTask.id)).filter(CrawlTask.owner_id == owner_id).scalar() or 0
-        enabled = self.session.query(func.count(CrawlTask.id)).filter(CrawlTask.owner_id == owner_id, CrawlTask.is_skip == False).scalar() or 0
+        total = self.session.query(func.count(CrawlTask.id)).filter(
+            CrawlTask.owner_id == owner_id,
+            CrawlTask.is_system.is_(False),
+        ).scalar() or 0
+        enabled = self.session.query(func.count(CrawlTask.id)).filter(
+            CrawlTask.owner_id == owner_id,
+            CrawlTask.is_skip.is_(False),
+            CrawlTask.is_system.is_(False),
+        ).scalar() or 0
         disabled = total - enabled
         return {
             "total": total,

@@ -72,10 +72,22 @@ def _count_items(rows) -> list[CountItem]:
 
 
 def _build_crawler_section(db: Session, owner_id: uuid.UUID, queue_status: dict) -> DashboardCrawlerSection:
-    total = int(db.query(func.count(CrawlTask.id)).filter(CrawlTask.owner_id == owner_id).scalar() or 0)
+    total = int(
+        db.query(func.count(CrawlTask.id))
+        .filter(
+            CrawlTask.owner_id == owner_id,
+            CrawlTask.is_system.is_(False),
+        )
+        .scalar()
+        or 0
+    )
     disabled = int(
         db.query(func.count(CrawlTask.id))
-        .filter(CrawlTask.owner_id == owner_id, CrawlTask.is_skip.is_(True))
+        .filter(
+            CrawlTask.owner_id == owner_id,
+            CrawlTask.is_skip.is_(True),
+            CrawlTask.is_system.is_(False),
+        )
         .scalar()
         or 0
     )
@@ -88,7 +100,10 @@ def _build_crawler_section(db: Session, owner_id: uuid.UUID, queue_status: dict)
 
 
 def _build_runs_section(db: Session, owner_id: uuid.UUID) -> DashboardRunsSection:
-    owner_task_ids = db.query(CrawlTask.id).filter(CrawlTask.owner_id == owner_id).subquery()
+    owner_task_ids = db.query(CrawlTask.id).filter(
+        CrawlTask.owner_id == owner_id,
+        CrawlTask.is_system.is_(False),
+    ).subquery()
     owner_runs = db.query(CrawlRun).filter(CrawlRun.task_id.in_(owner_task_ids))
     status_rows = owner_runs.with_entities(CrawlRun.status, func.count(CrawlRun.id)).group_by(CrawlRun.status).all()
     recent_rows = owner_runs.order_by(CrawlRun.created_at.desc()).limit(RECENT_LIMIT).options(noload(CrawlRun.detail_tasks)).all()

@@ -12,11 +12,13 @@ class CrawlTask(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UniqueConstraint("owner_id", "name", name="uq_crawl_tasks_owner_name"),
         Index("idx_crawl_tasks_owner_created_at", "owner_id", "created_at"),
         Index("idx_crawl_tasks_owner_skip", "owner_id", "is_skip"),
+        Index("idx_crawl_tasks_owner_system", "owner_id", "is_system"),
     )
 
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     storage_location: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     is_skip: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending", index=True)
     task_id: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
     celery_id: Mapped[str | None] = mapped_column(String(100), nullable=True)

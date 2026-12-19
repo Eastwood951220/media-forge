@@ -152,7 +152,10 @@ def build_task_runtime_status_response(db: Session, owner_id: uuid.UUID) -> Craw
     """
     tasks = (
         db.query(CrawlTask)
-        .filter(CrawlTask.owner_id == owner_id)
+        .filter(
+            CrawlTask.owner_id == owner_id,
+            CrawlTask.is_system.is_(False),
+        )
         .order_by(CrawlTask.created_at.desc())
         .options(noload(CrawlTask.urls))
         .all()
