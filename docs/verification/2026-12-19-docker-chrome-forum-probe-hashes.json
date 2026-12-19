@@ -1,0 +1,38 @@
+{
+  "chrome-extension/README.md": {
+    "original_sha256": "1ec0b098e063bc9b241d75d034a29a6d92e5c8eafb578085f9803b15f3476ebd",
+    "modified_sha256": "23a8c7b5089c5e2320286b0c8deedede7eac89902527b3052a143058092cc1f1"
+  },
+  "chrome-extension/popup.html": {
+    "original_sha256": "87565299a5fbe68ccb8854c0762cd84e36e0ca3ef5e88a686ab7b02104a5227c",
+    "modified_sha256": "1d85dd3e6616d4ee24373490324cd05c1dd8ec77be94136975b132ed50901d16"
+  },
+  "chrome-extension/scripts/verify-agent-extension.mjs": {
+    "original_sha256": "43d20e477fd3b411d4f8e0dc19979977d06777ddf70bc23c2b6ce6d13c401db7",
+    "modified_sha256": "76634450dfdb1344e7ed0cad9bdcf288840985574566d19a5ed86555f5273d61"
+  },
+  "chrome-extension/src/popup.ts": {
+    "original_sha256": "2fe4aafc09c05e52bced61769e4eb7159cdadd9e34009131431524df966e7f02",
+    "modified_sha256": "b091bc18a24901302e60a4bd10e60c9a9fca15dea9d4ae3cfee7fd055de7dec9"
+  },
+  "chrome-extension/vite.config.ts": {
+    "original_sha256": "b3d98c3d06f82bcbb7cb80044ff81ac1b7c69c617b7dfff11b52d0b5fca76a09",
+    "modified_sha256": "61687641614b1fc51b7d5a936b101dc0a494e2bdda15ecd962c350bf87410288"
+  },
+  "chrome-extension/forum-probe.html": {
+    "original_sha256": null,
+    "modified_sha256": "1fac6226ca3d89a4330080db2e23ce337ac47fb6c69608508e4675da60776c4e"
+  },
+  "chrome-extension/src/forumProbe.test.ts": {
+    "original_sha256": null,
+    "modified_sha256": "1bc204a4ac5d0610fb86ae6f7eaedf02acce6dc4c7024c80ad0f2fde062c8ff4"
+  },
+  "chrome-extension/src/forumProbe.ts": {
+    "original_sha256": null,
+    "modified_sha256": "9d988c102252d3d0a6f05133607baea0942cf6591d680544d523d9e6ace90415"
+  },
+  "chrome-extension/src/forumProbePage.ts": {
+    "original_sha256": null,
+    "modified_sha256": "032ddf3be24c734b65e568a530f77fdc6be7e1cbef755af10ea7ba6994cfea97"
+  }
+}

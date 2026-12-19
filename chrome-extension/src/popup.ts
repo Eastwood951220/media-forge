@@ -169,4 +169,8 @@ clearDiagnostics?.addEventListener('click', () => {
   void clearLocalDiagnostics()
 })
 
+document.querySelector('#openForumProbe')?.addEventListener('click', () => {
+  void chrome.tabs.create({ url: chrome.runtime.getURL('forum-probe.html') })
+})
+
 void load()

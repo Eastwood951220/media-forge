@@ -32,6 +32,7 @@ export default defineConfig({
         background: 'src/background.ts',
         options: 'options.html',
         popup: 'popup.html',
+        forumProbe: 'forum-probe.html',
       },
       output: {
         entryFileNames: '[name].js',

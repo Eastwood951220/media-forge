@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>Media Forge 论坛诊断</title><style>body{font:16px system-ui;max-width:720px;margin:36px auto;padding:20px;line-height:1.6}button,select{font:inherit;padding:8px;margin:4px}#result{white-space:pre-wrap;padding:16px;background:#f2f5f8;color:#172b4d;border-radius:8px}</style></head>
+<body><h1>论坛连接诊断</h1><p>使用当前 Chrome 浏览器中的会话。遇到验证请在论坛页面人工处理，本工具不会自动提交验证码或回复。</p>
+<label>站点 <select id="site"><option value="www.sehuatang.org">.org</option><option value="www.sehuatang.net">.net</option></select></label>
+<button id="openCredit">打开积分页</button><hr><label>已有论坛标签页 <select id="tabs"></select></label><button id="refresh">刷新标签页列表</button><button id="inspect">检测登录、积分及回复表单</button><p id="result" role="status">先在论坛标签页登录，再选择对应标签页检测。</p><p>回帖检查只确认当前主题的回复表单可用，不发表内容。真实回帖请在原主题中确认后发送。</p><script type="module" src="/src/forumProbePage.ts"></script></body></html>

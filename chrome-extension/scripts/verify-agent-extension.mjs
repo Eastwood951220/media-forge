@@ -14,6 +14,8 @@ const requiredDistFiles = [
   'dist/manifest.json',
   'dist/options.html',
   'dist/popup.html',
+  'dist/forum-probe.html',
+  'dist/forumProbe.js',
   'dist/background.js',
   'dist/content.js',
 ]
