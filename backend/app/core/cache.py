@@ -66,6 +66,19 @@ def delete_keys(*keys: str) -> None:
         logger.debug("Cache delete failed for %s", keys, exc_info=True)
 
 
+def delete_prefix(prefix: str) -> None:
+    """Drop every cache key under a namespaced prefix, ignoring Redis failures."""
+    if not prefix:
+        return
+    try:
+        client = get_redis()
+        keys = list(client.scan_iter(match=f"{prefix}*", count=500))
+        if keys:
+            client.delete(*keys)
+    except Exception:
+        logger.debug("Cache prefix delete failed for %s", prefix, exc_info=True)
+
+
 def read_through_json(key: str, *, ttl_seconds: int, producer: Callable[[], Any]) -> Any:
     """Return the cached value, computing and caching it on a miss."""
     cached = read_json(key)

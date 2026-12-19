@@ -7,11 +7,13 @@ import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from backend.app.core.cache import cache_key, delete_prefix, read_json, write_json
 from backend.app.models.daily_recommendation import DailyRecommendation
 from backend.app.modules.content.movies.persistence import upsert_movie_with_magnets
 from backend.app.modules.content.daily_recommendations.task_assignment import (
@@ -34,6 +36,7 @@ logger = logging.getLogger(__name__)
 TZ = ZoneInfo("Asia/Shanghai")
 
 RECOMMENDATION_RETENTION_DAYS = 3
+DAILY_RECOMMENDATION_LIST_CACHE_TTL_SECONDS = 300
 
 DAILY_RECOMMENDATION_KINDS = (
     "today_new",
@@ -57,6 +60,7 @@ _ROLLOVER_LABEL_MAP = {
 }
 
 _refresh_lock = threading.Lock()
+_LIST_CACHE_PREFIX = cache_key("daily-recommendations", "list")
 
 
 class RecommendationRefreshInProgress(RuntimeError):
@@ -65,6 +69,31 @@ class RecommendationRefreshInProgress(RuntimeError):
 
 class RecommendationFetchError(RuntimeError):
     """Raised when JavDB listing or detail fetching fails."""
+
+
+def _list_cache_key(
+    *,
+    current_day: date,
+    kind: str | None,
+    keyword: str | None,
+    page: int,
+    limit: int,
+) -> str:
+    normalized_keyword = (keyword or "").strip().casefold()
+    return cache_key(
+        "daily-recommendations",
+        "list",
+        current_day.isoformat(),
+        kind or "all",
+        quote(normalized_keyword, safe="") or "all",
+        page,
+        limit,
+    )
+
+
+def invalidate_daily_recommendations_cache() -> None:
+    """Drop cached daily recommendation list responses after any data change."""
+    delete_prefix(_LIST_CACHE_PREFIX)
 
 
 def local_today(now: datetime | None = None) -> date:
@@ -185,6 +214,7 @@ def rollover_recommendations(
 
     if commit:
         db.commit()
+        invalidate_daily_recommendations_cache()
     else:
         db.flush()
     return {"transformed": transformed, "deactivated": deactivated}
@@ -206,6 +236,7 @@ def prune_daily_recommendations(
     )
     if commit:
         db.commit()
+        invalidate_daily_recommendations_cache()
     else:
         db.flush()
     return int(removed or 0)
@@ -365,6 +396,7 @@ def _refresh_locked(
 
         prune_daily_recommendations(db, today=today, commit=False)
         db.commit()
+        invalidate_daily_recommendations_cache()
     except Exception:
         db.rollback()
         raise
@@ -423,6 +455,17 @@ def list_daily_recommendations(
         raise ValueError(f"不支持的推荐类型: {kind}")
 
     current_day = today or local_today()
+    cache_key_value = _list_cache_key(
+        current_day=current_day,
+        kind=kind,
+        keyword=keyword,
+        page=page,
+        limit=limit,
+    )
+    cached = read_json(cache_key_value)
+    if cached is not None:
+        return cached
+
     cutoff = current_day - timedelta(days=RECOMMENDATION_RETENTION_DAYS - 1)
     rows = db.scalars(
         select(DailyRecommendation).where(
@@ -464,7 +507,7 @@ def list_daily_recommendations(
         (row.updated_at for row in ordered if row.updated_at is not None),
         default=None,
     )
-    return {
+    result = {
         "rows": [serialize_daily_recommendation(row) for row in page_rows],
         "total": total,
         "all_total": len(ordered),
@@ -473,6 +516,12 @@ def list_daily_recommendations(
         "counts": counts,
         "last_refreshed_at": _iso(refreshed),
     }
+    write_json(
+        cache_key_value,
+        result,
+        ttl_seconds=DAILY_RECOMMENDATION_LIST_CACHE_TTL_SECONDS,
+    )
+    return result
 
 
 def _fetch_recommendation_movie_detail(spider: Any, row: DailyRecommendation) -> dict[str, Any]:
@@ -586,6 +635,7 @@ def save_daily_recommendations(
             row.saved_at = row.saved_at or now
 
         db.commit()
+        invalidate_daily_recommendations_cache()
     except Exception:
         db.rollback()
         raise
@@ -625,6 +675,7 @@ def save_and_store_daily_recommendations(
         for row in rows:
             row.storage_task_id = task_id
         db.commit()
+        invalidate_daily_recommendations_cache()
         for row in rows:
             db.refresh(row)
 
