@@ -20,6 +20,8 @@ from shared.database.session import get_session_factory
 
 logger = logging.getLogger(__name__)
 
+_TODAY_LABELS = {"today_new", "today_first"}
+
 
 class DailyRecommendationScheduler:
     """Run the daily rollover/refresh and clean up expired recommendation data."""
@@ -31,11 +33,21 @@ class DailyRecommendationScheduler:
         if self.scheduler.running:
             return
         self.scheduler.add_job(
-            self.run_daily_job,
+            self.run_rollover_job,
             "cron",
             hour=0,
-            minute=5,
-            id="daily-recommendation-midnight",
+            minute=0,
+            id="daily-recommendation-rollover",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+            replace_existing=True,
+        )
+        self.scheduler.add_job(
+            self.run_daily_job,
+            "cron",
+            minute=15,
+            id="daily-recommendation-refresh",
             max_instances=1,
             coalesce=True,
             misfire_grace_time=3600,
@@ -43,10 +55,9 @@ class DailyRecommendationScheduler:
         )
         self.scheduler.add_job(
             self.ensure_today,
-            "interval",
-            minutes=10,
-            id="daily-recommendation-ensure",
-            next_run_time=datetime.now(TZ) + timedelta(seconds=20),
+            "date",
+            run_date=datetime.now(TZ) + timedelta(seconds=20),
+            id="daily-recommendation-startup",
             max_instances=1,
             coalesce=True,
             replace_existing=True,
@@ -57,6 +68,20 @@ class DailyRecommendationScheduler:
     def shutdown(self) -> None:
         if self.scheduler.running:
             self.scheduler.shutdown(wait=False)
+
+    def run_rollover_job(self) -> dict | None:
+        try:
+            factory = get_session_factory()
+            with factory() as db:
+                today = local_today()
+                rollover = rollover_recommendations(db, today=today)
+                removed = prune_daily_recommendations(db, today=today)
+                if removed:
+                    logger.info("Daily recommendation cleanup removed %d rows.", removed)
+                return {"removed": removed, **rollover}
+        except Exception:
+            logger.warning("Daily recommendation rollover failed", exc_info=True)
+        return None
 
     def run_daily_job(self) -> dict | None:
         try:
@@ -81,15 +106,17 @@ class DailyRecommendationScheduler:
             factory = get_session_factory()
             with factory() as db:
                 today = local_today()
-                has_today = db.scalar(
-                    select(DailyRecommendation.id)
-                    .where(
+                fetched_labels = db.execute(
+                    select(DailyRecommendation.labels).where(
                         DailyRecommendation.fetched_date == today,
                         DailyRecommendation.is_active.is_(True),
                     )
-                    .limit(1)
+                ).scalars().all()
+                has_today_labels = any(
+                    any(label in _TODAY_LABELS for label in (labels or []))
+                    for labels in fetched_labels
                 )
-                if has_today is not None:
+                if has_today_labels:
                     return None
                 rollover_recommendations(db, today=today)
                 removed = prune_daily_recommendations(db, today=today)
