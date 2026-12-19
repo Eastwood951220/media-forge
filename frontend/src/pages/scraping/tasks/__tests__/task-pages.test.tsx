@@ -9,6 +9,8 @@ import * as realtime from '@/realtime/eventSourceClient'
 
 const { navigateMock } = vi.hoisted(() => ({ navigateMock: vi.fn() }))
 
+vi.mock('@/api/jellyfin', () => ({ listJellyfinLibrarySnapshot: vi.fn(async () => [{ id: 'library-1', name: '测试影视库' }]) }))
+
 vi.mock('@/api/scraping/scrapingTasks', () => ({
   listScrapingTasks: vi.fn(),
   getScrapingTask: vi.fn(),
@@ -43,6 +45,7 @@ describe('scraping task pages', () => {
     vi.mocked(api.listScrapingTasks).mockResolvedValue({
       rows: [{
         id: 'task-1',
+        jellyfin_libraries: [{ id: 'library-1', name: '测试影视库' }],
         status: 'success',
         total_count: 2,
         success_count: 2,
@@ -103,6 +106,8 @@ describe('scraping task pages', () => {
     expect(await screen.findByText('2/2 成功，失败 0，跳过 0')).toBeInTheDocument()
     expect(screen.getByText('成功')).toBeInTheDocument()
     expect(screen.getByText('刮削任务')).toBeInTheDocument()
+    expect(screen.getByText('测试影视库')).toBeInTheDocument()
+    expect(screen.getByText('影视库筛选')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /刷新/ }))
 

@@ -54,6 +54,7 @@ export interface MovieQueryParams {
   storage_status?: string
   magnet_type?: 'chinese_sub' | 'cracked' | 'both' | 'ltx'
   scraping_status?: string
+  jellyfin_library_id?: string
   jellyfin_watch_status?: string
   jellyfin_last_played_from?: string
   jellyfin_last_played_to?: string

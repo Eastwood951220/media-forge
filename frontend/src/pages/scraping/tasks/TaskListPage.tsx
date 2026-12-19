@@ -1,3 +1,4 @@
+import JellyfinLibrarySelect from "@/components/common/JellyfinLibrarySelect"
 import { ReloadOutlined } from '@ant-design/icons'
 import { Button, Card, Space, Table, Tag } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -22,6 +23,11 @@ export default function TaskListPage() {
       render: (_: unknown, record) => (
         <Tag color={TASK_STATUS_COLOR[record.status]}>{TASK_STATUS_TEXT[record.status] ?? record.status}</Tag>
       ),
+    },
+    {
+      title: '影视库',
+      key: 'jellyfin_libraries',
+      render: (_, record) => record.jellyfin_libraries?.length ? record.jellyfin_libraries.map(library => <Tag key={library.id}>{library.name}</Tag>) : '-',
     },
     {
       title: '进度',
@@ -61,9 +67,12 @@ export default function TaskListPage() {
     <Card
       title="刮削任务"
       extra={(
+        <Space>
+        <JellyfinLibrarySelect value={list.libraryId} onChange={list.setLibraryId} style={{ width: 180 }} />
         <Button icon={<ReloadOutlined />} onClick={() => list.refresh()}>
           刷新
         </Button>
+        </Space>
       )}
     >
       <Table<ScrapingTask>

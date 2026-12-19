@@ -8,6 +8,15 @@ export interface JellyfinLibrary {
   Locations: string[]
 }
 
+export interface JellyfinLibraryMembership {
+  id: string
+  name: string
+}
+
+export function listJellyfinLibrarySnapshot(): Promise<JellyfinLibraryMembership[]> {
+  return request.get(`${BASE}/libraries/snapshot`)
+}
+
 export interface JellyfinWatchStatus {
   status: string
   last_attempt_at: string | null

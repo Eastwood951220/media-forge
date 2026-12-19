@@ -65,6 +65,8 @@ class Movie(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     scraping_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     scraping_folder: Mapped[str | None] = mapped_column(Text, nullable=True)
     scraping_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    jellyfin_library_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    jellyfin_library_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     jellyfin_item_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     jellyfin_watch_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
     jellyfin_playback_position_ticks: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

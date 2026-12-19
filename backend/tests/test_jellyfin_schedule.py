@@ -36,3 +36,39 @@ def test_scheduler_restores_enabled_job_and_removes_disabled_job(monkeypatch) ->
         assert scheduler.scheduler.get_job(scheduler.JOB_ID) is None
     finally:
         scheduler.shutdown()
+
+
+def test_scheduled_sync_refreshes_libraries_before_sync(monkeypatch) -> None:
+    from contextlib import nullcontext
+    from backend.app.modules.jellyfin.scheduler import run_scheduled_watch_sync
+
+    calls = []
+    config = {
+        "jellyfin_watch_sync_enabled": True,
+        "jellyfin_base_url": "http://jellyfin",
+        "jellyfin_api_key": "test",
+        "media_root": "/media",
+    }
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def get_virtual_folders(self):
+            return [
+                {"ItemId": "1", "Name": "电影", "Locations": ["/media/movies"]},
+                {"ItemId": "2", "Name": "其他", "Locations": ["/other"]},
+            ]
+
+        def refresh_item(self, item_id):
+            calls.append(("refresh", item_id))
+
+    monkeypatch.setattr("backend.app.modules.scraping.config.ScrapingConfigService.get_raw_config", lambda _: config)
+    monkeypatch.setattr("backend.app.modules.jellyfin.client.JellyfinClient", Client)
+    monkeypatch.setattr("shared.database.session.get_session_factory", lambda: lambda: nullcontext("db"))
+    monkeypatch.setattr("backend.app.modules.jellyfin.sync.sync_jellyfin_watch_state",
+                        lambda db, client, **kwargs: calls.append(("sync", db)))
+
+    run_scheduled_watch_sync()
+
+    assert calls == [("refresh", "1"), ("sync", "db")]

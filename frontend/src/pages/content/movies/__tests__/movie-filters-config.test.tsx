@@ -10,6 +10,8 @@ import MovieFilterBar from '../components/MovieFilterBar'
 import { useMovieFilters } from '../hooks/useMovieFilters'
 import { MOVIE_FILTER_CONFIG_ITEMS, sortMovieFilterConfigItems } from '../constants'
 
+vi.mock('@/api/jellyfin', () => ({ listJellyfinLibrarySnapshot: vi.fn(async () => [{ id: 'library-1', name: '测试影视库' }]) }))
+
 vi.mock('@/api/movie', () => ({
   fetchFilters: vi.fn(),
   updateMovieFilterConfig: vi.fn(),
@@ -42,6 +44,7 @@ describe('movie filter configuration', () => {
         filterConfig: {
           storageStatus: { visible: true, order: 10, defaultValue: 'stored' },
           scrapingStatus: { visible: true, order: 11, defaultValue: 'not_scraped' },
+          jellyfinLibraryId: { visible: true, order: 27, defaultValue: 'library-1' },
           ratingMin: { visible: true, order: 11, defaultValue: 4 },
           actors: { visible: true, order: 0, defaultValue: 'Alice,Bob' },
         },
@@ -53,6 +56,7 @@ describe('movie filter configuration', () => {
     await waitFor(() => expect(result.current.requestParams).toEqual(expect.objectContaining({
       storage_status: 'stored',
       scraping_status: 'not_scraped',
+      jellyfin_library_id: 'library-1',
       rating_min: 4,
       actors: 'Alice,Bob',
     })))
@@ -64,12 +68,13 @@ describe('movie filter configuration', () => {
         open
         onClose={vi.fn()}
         onSave={vi.fn()}
-        config={{ storageStatus: { visible: true, order: 10, defaultValue: 'stored' } }}
+        config={{ storageStatus: { visible: true, order: 10, defaultValue: 'stored' }, jellyfinLibraryId: { visible: true, order: 27, defaultValue: 'library-1' } }}
       />,
       { wrapper },
     )
 
     expect(await screen.findByText('已存储')).toBeInTheDocument()
+    expect(await screen.findByText('测试影视库')).toBeInTheDocument()
     expect(screen.queryByText('缺失')).not.toBeInTheDocument()
   })
 
@@ -89,6 +94,7 @@ describe('movie filter configuration', () => {
 
     expect(await screen.findByText('刮削状态筛选')).toBeInTheDocument()
     expect(screen.getByText('磁力类型筛选')).toBeInTheDocument()
+    expect(screen.getByText('影视库筛选')).toBeInTheDocument()
   })
 
   it('pins scraped, watch, and magnet type filters to the end of sorted config', () => {

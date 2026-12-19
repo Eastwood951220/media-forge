@@ -36,6 +36,12 @@ def config_fingerprint(config: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
 
 
+def library_snapshot_valid(db: Session) -> bool:
+    from backend.app.modules.scraping.config import ScrapingConfigService
+    state = db.get(JellyfinSyncState, 1)
+    return state is None or state.config_fingerprint is None or state.config_fingerprint == config_fingerprint(ScrapingConfigService().get_raw_config())
+
+
 def get_sync_state(db: Session) -> JellyfinSyncState:
     state = db.get(JellyfinSyncState, 1)
     if state is None:
@@ -54,6 +60,24 @@ def _folder_key(path: str) -> str | None:
 
 def _folder_suffix(path: str) -> tuple[str, ...]:
     return PurePosixPath(path).parts[-2:]
+
+
+def library_for_item(item: dict, libraries: list[dict]) -> dict | None:
+    path = PurePosixPath(str(item.get("Path") or ""))
+    matches = []
+    for library in libraries:
+        if not library.get("ItemId"):
+            continue
+        for location in library.get("Locations") or []:
+            if isinstance(location, str) and location.startswith("/"):
+                root = PurePosixPath(location)
+                if root == path or root in path.parents:
+                    matches.append((len(root.parts), library))
+    if not matches:
+        return None
+    deepest = max(depth for depth, _ in matches)
+    candidates = {library["ItemId"]: library for depth, library in matches if depth == deepest}
+    return next(iter(candidates.values())) if len(candidates) == 1 else None
 
 
 def _last_played_at(value: Any) -> datetime | None:
@@ -89,6 +113,7 @@ def _sync_locked(db: Session, client: Any, *, page_size: int, fingerprint: str |
     state.last_error = None
     db.commit()
     try:
+        libraries = client.get_virtual_folders()
         user_id = client.get_root_user_id()
         items: list[dict] = []
         start = 0
@@ -135,6 +160,8 @@ def _sync_locked(db: Session, client: Any, *, page_size: int, fingerprint: str |
                     candidates = by_code.get(code, [])
                     duplicate_local = local_code_counts[code] > 1
             if len(candidates) != 1 or duplicate_local:
+                movie.jellyfin_library_id = None
+                movie.jellyfin_library_name = None
                 movie.jellyfin_item_id = None
                 movie.jellyfin_playback_position_ticks = None
                 movie.jellyfin_last_played_at = None
@@ -143,6 +170,9 @@ def _sync_locked(db: Session, client: Any, *, page_size: int, fingerprint: str |
                 ambiguous += bool(candidates) or duplicate_local
                 continue
             item = candidates[0]
+            library = library_for_item(item, libraries)
+            movie.jellyfin_library_id = str(library["ItemId"]) if library else None
+            movie.jellyfin_library_name = str(library.get("Name") or library["ItemId"]) if library else None
             user_data = item.get("UserData") or {}
             position = int(user_data.get("PlaybackPositionTicks") or 0)
             movie.jellyfin_item_id = str(item["Id"])

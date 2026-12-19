@@ -14,7 +14,8 @@ export function useScrapingTaskList() {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(20)
-  const params = useMemo(() => ({ page, size }), [page, size])
+  const [libraryId, setLibraryId] = useState<string>()
+  const params = useMemo(() => ({ page, size, ...(libraryId ? { jellyfin_library_id: libraryId } : {}) }), [page, size, libraryId])
 
   const query = useQuery({
     queryKey: queryKeys.scrapingTasks.list(params),
@@ -33,6 +34,7 @@ export function useScrapingTaskList() {
   }, [params, queryClient])
 
   const refresh = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['jellyfin', 'librarySnapshot'] })
     void queryClient.invalidateQueries({ queryKey: queryKeys.scrapingTasks.list(params) })
   }, [params, queryClient])
 
@@ -51,6 +53,8 @@ export function useScrapingTaskList() {
     size,
     setPage,
     setSize,
+    libraryId,
+    setLibraryId: (id?: string) => { setLibraryId(id); setPage(1) },
     tasks: query.data?.rows ?? [],
     total: query.data?.total ?? 0,
     loading: query.isLoading,

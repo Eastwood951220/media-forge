@@ -112,6 +112,28 @@ def refresh_libraries_for_paths(
         ):
             matched.append(library)
             seen.add(item_id)
+    return _refresh_libraries(client, matched)
+
+
+def refresh_configured_libraries(config: Mapping[str, Any], *, client: Any) -> list[LibraryRefreshResult]:
+    root = PurePosixPath(str(config.get("media_root") or "/media"))
+    matched = []
+    seen = set()
+    for library in client.get_virtual_folders():
+        item_id = library.get("ItemId")
+        if not item_id or item_id in seen:
+            continue
+        for location in library.get("Locations") or []:
+            if isinstance(location, str) and location.startswith("/"):
+                path = PurePosixPath(location)
+                if path == root or path in root.parents or root in path.parents:
+                    matched.append(library)
+                    seen.add(item_id)
+                    break
+    return _refresh_libraries(client, matched)
+
+
+def _refresh_libraries(client: Any, matched: list[dict]) -> list[LibraryRefreshResult]:
     results: list[LibraryRefreshResult] = []
     for library in matched:
         item_id = str(library["ItemId"])

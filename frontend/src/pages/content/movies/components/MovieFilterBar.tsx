@@ -1,4 +1,5 @@
 import React from "react";
+import JellyfinLibrarySelect from "@/components/common/JellyfinLibrarySelect";
 import {Input, Select, InputNumber, DatePicker, Button, Space} from "antd";
 import {SearchOutlined, ReloadOutlined, SettingOutlined} from "@ant-design/icons";
 import type {MovieFilters} from "../hooks/useMovieFilters";
@@ -37,6 +38,7 @@ const FILTER_ITEMS: {key: MovieFilterField; label: string; defaultOrder: number}
     {key: "jellyfinLastPlayedTo", label: "最近观看结束", defaultOrder: 23},
     {key: "scrapingStatus", label: "刮削状态", defaultOrder: 24},
     {key: "jellyfinWatchStatus", label: "Jellyfin 观看状态", defaultOrder: 25},
+    {key: "jellyfinLibraryId", label: "影视库筛选", defaultOrder: 27},
     {key: "magnetType", label: "磁力类型", defaultOrder: 26},
 ];
 
@@ -98,6 +100,7 @@ export default function MovieFilterBar({filters, sort, filterConfig, onSearch, o
         ]} />,
         magnetType: <Select className={styles.filterSelect} value={magnetType} onChange={(v) => patchForm({magnetType: v})} placeholder="磁力类型筛选" allowClear options={MOVIE_MAGNET_TYPE_OPTIONS} />,
         scrapingStatus: <Select className={styles.filterSelect} value={scrapingStatus} onChange={(v) => patchForm({scrapingStatus: v})} placeholder="刮削状态筛选" allowClear options={MOVIE_SCRAPING_STATUS_OPTIONS} />,
+        jellyfinLibraryId: <JellyfinLibrarySelect className={styles.filterSelect} value={form.jellyfinLibraryId} onChange={(v) => patchForm({jellyfinLibraryId: v})} />,
         jellyfinWatchStatus: <Select className={styles.filterSelect} value={jellyfinWatchStatus} onChange={(v) => patchForm({jellyfinWatchStatus: v})} placeholder="Jellyfin 观看状态筛选" allowClear options={JELLYFIN_WATCH_STATUS_OPTIONS} />,
         ratingMin: <InputNumber className={styles.filterNumber} placeholder="最低评分" min={0} max={5} step={0.1} value={ratingMin} onChange={(v) => patchForm({ratingMin: v ?? undefined})} />,
         ratingMax: <InputNumber className={styles.filterNumber} placeholder="最高评分" min={0} max={5} step={0.1} value={ratingMax} onChange={(v) => patchForm({ratingMax: v ?? undefined})} />,

@@ -1,6 +1,7 @@
 import {useState, useCallback, useEffect, useMemo} from "react";
 import {App, Drawer, List, Switch, Button, Space, Typography, Input, InputNumber, Select, DatePicker} from "antd";
 import dayjs from "dayjs";
+import JellyfinLibrarySelect from "@/components/common/JellyfinLibrarySelect";
 import type {FilterItemConfig} from "@/api/movie";
 import {updateMovieFilterConfig} from "@/api/movie";
 import {
@@ -38,6 +39,9 @@ function DefaultValueInput({filterKey, value, onChange}: {filterKey: string; val
     }
     if (filterKey === "scrapingStatus") {
         return <Select size="small" className={styles.filterConfigSelect} placeholder="默认值" allowClear value={value as string} onChange={(v) => onChange(v)} options={MOVIE_SCRAPING_STATUS_OPTIONS} />;
+    }
+    if (filterKey === "jellyfinLibraryId") {
+        return <JellyfinLibrarySelect size="small" className={styles.filterConfigSelect} placeholder="默认影视库" value={value as string} onChange={onChange} />;
     }
     if (filterKey === "jellyfinWatchStatus") {
         return <Select size="small" className={styles.filterConfigSelect} placeholder="默认值" allowClear value={value as string} onChange={(v) => onChange(v)} options={JELLYFIN_WATCH_STATUS_OPTIONS} />;

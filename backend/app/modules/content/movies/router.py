@@ -23,8 +23,7 @@ from backend.app.modules.content.movies.queries import (
 from backend.app.modules.content.movies.schemas import MovieDeleteRequest, MovieMagnetRefreshRequest, MovieStorageSyncRequest
 from backend.app.modules.content.movies.serializers import build_movie_storage_location_map, serialize_movie
 from backend.app.modules.content.movies.storage_status import normalized_movie_storage_status
-from backend.app.models.jellyfin_sync import JellyfinSyncState
-from backend.app.modules.jellyfin.sync import config_fingerprint
+from backend.app.modules.jellyfin.sync import library_snapshot_valid
 from backend.app.modules.scraping.config import ScrapingConfigService
 from backend.app.modules.scraping.images import _fetch_artwork
 from backend.app.modules.scraping.paths import cloud_to_local
@@ -89,17 +88,13 @@ def list_movies(
     storage_status: str | None = Query(default=None),
     magnet_type: Literal["chinese_sub", "cracked", "both", "ltx"] | None = Query(default=None),
     scraping_status: str | None = Query(default=None),
+    jellyfin_library_id: str | None = Query(default=None),
     jellyfin_watch_status: str | None = Query(default=None),
     jellyfin_last_played_from: str | None = Query(default=None),
     jellyfin_last_played_to: str | None = Query(default=None),
 ) -> dict:
-    sync_state = db.get(JellyfinSyncState, 1)
-    jellyfin_snapshot_valid = (
-        sync_state is None
-        or sync_state.config_fingerprint is None
-        or sync_state.config_fingerprint == config_fingerprint(ScrapingConfigService().get_raw_config())
-    )
-    if (jellyfin_watch_status or jellyfin_last_played_from or jellyfin_last_played_to) and not jellyfin_snapshot_valid:
+    jellyfin_snapshot_valid = library_snapshot_valid(db)
+    if (jellyfin_library_id or jellyfin_watch_status or jellyfin_last_played_from or jellyfin_last_played_to) and not jellyfin_snapshot_valid:
         return paginated(rows=[], total=0)
     search_text = search or keyword
     rows, total = list_movies_page(
@@ -128,6 +123,7 @@ def list_movies(
             storage_status=storage_status,
             magnet_type=magnet_type,
             scraping_status=scraping_status,
+            jellyfin_library_id=jellyfin_library_id,
             jellyfin_watch_status=jellyfin_watch_status,
             jellyfin_last_played_from=jellyfin_last_played_from,
             jellyfin_last_played_to=jellyfin_last_played_to,
@@ -216,6 +212,7 @@ def get_movie(movie_id: uuid.UUID, _current_user: CurrentUser, db: Session = Dep
         include_magnets=True,
         include_source_tasks=True,
         db=db,
+        jellyfin_snapshot_valid=library_snapshot_valid(db),
     ))
 
 

@@ -177,6 +177,8 @@ def build_movie_list_statement(
                     )),
                 ).exists()
             )
+    if filters.jellyfin_library_id:
+        conditions.append(Movie.jellyfin_library_id == filters.jellyfin_library_id)
     if filters.jellyfin_watch_status:
         conditions.append(Movie.jellyfin_watch_status == filters.jellyfin_watch_status)
 

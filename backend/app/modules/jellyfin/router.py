@@ -36,6 +36,18 @@ def get_libraries(_current_user: CurrentUser) -> dict:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
 
+@router.get("/libraries/snapshot")
+def get_library_snapshot(_current_user: CurrentUser, db: Session = Depends(get_db)) -> dict:
+    from backend.app.modules.jellyfin.sync import library_snapshot_valid
+    from shared.database.models.content import Movie
+    if not library_snapshot_valid(db):
+        return success(data=[])
+    rows = db.query(Movie.jellyfin_library_id, Movie.jellyfin_library_name).filter(
+        Movie.jellyfin_library_id.is_not(None)
+    ).distinct().order_by(Movie.jellyfin_library_name).all()
+    return success(data=[{"id": library_id, "name": name or library_id} for library_id, name in rows])
+
+
 @router.post("/libraries/refresh")
 def refresh_libraries(_current_user: CurrentUser) -> dict:
     config = ScrapingConfigService().get_raw_config()

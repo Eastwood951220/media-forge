@@ -9,6 +9,7 @@ export function listScrapingTasks(params: {
   page: number
   size: number
   status?: string
+  jellyfin_library_id?: string
 }): Promise<ScrapingTaskListResponse> {
   return request.get<ScrapingTaskListResponse>(BASE_URL, params)
 }

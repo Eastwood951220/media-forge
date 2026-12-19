@@ -128,11 +128,17 @@ def list_scraping_tasks(
     page: int = 1,
     size: int = 20,
     status: str | None = None,
+    jellyfin_library_id: str | None = None,
 ) -> dict:
+    from backend.app.modules.jellyfin.sync import library_snapshot_valid
+    valid = library_snapshot_valid(db)
+    if jellyfin_library_id and not valid:
+        return success(data={"rows": [], "total": 0, "page": page, "size": size})
     service = ScrapingTaskService(db)
-    rows = service.list_tasks(user_id=current_user.id, page=page, size=size, status=status)
-    total = service.count_tasks(user_id=current_user.id, status=status)
-    return success(data={"rows": [task_to_dict(row) for row in rows], "total": total, "page": page, "size": size})
+    rows = service.list_tasks(user_id=current_user.id, page=page, size=size, status=status, jellyfin_library_id=jellyfin_library_id)
+    total = service.count_tasks(user_id=current_user.id, status=status, jellyfin_library_id=jellyfin_library_id)
+    libraries = service.repository.library_map([row.id for row in rows]) if valid else {}
+    return success(data={"rows": [{**task_to_dict(row), "jellyfin_libraries": libraries.get(row.id, [])} for row in rows], "total": total, "page": page, "size": size})
 
 
 def _owned_scraping_item(item_id: uuid.UUID, user_id: uuid.UUID, service: ScrapingTaskService):

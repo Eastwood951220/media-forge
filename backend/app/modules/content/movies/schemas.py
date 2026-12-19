@@ -80,6 +80,7 @@ class MovieStorageSyncFilters(BaseModel):
     created_at_to: str | None = None
     storage_status: str | None = None
     scraping_status: str | None = None
+    jellyfin_library_id: str | None = None
 
 
 class MovieStorageSyncRequest(BaseModel):

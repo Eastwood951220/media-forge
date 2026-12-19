@@ -11,6 +11,9 @@ class FakeJellyfin:
         self.pages = pages
         self.starts = []
 
+    def get_virtual_folders(self):
+        return []
+
     def get_root_user_id(self):
         return "root-id"
 
@@ -144,6 +147,9 @@ def test_failed_sync_preserves_last_snapshot(db_session) -> None:
     db_session.commit()
 
     class BrokenJellyfin:
+        def get_virtual_folders(self):
+            return []
+
         def get_root_user_id(self):
             raise RuntimeError("offline")
 
@@ -223,3 +229,25 @@ def test_config_change_hides_old_watch_status_and_filter(client, auth_headers, d
     assert plain.json()["rows"][0]["jellyfin_watch_status"] is None
     filtered = client.get("/api/content/movies", params={"jellyfin_watch_status": "played"}, headers=auth_headers)
     assert filtered.json()["total"] == 0
+
+
+def test_sync_and_movie_list_include_library(client, auth_headers, db_session):
+    movie = _movie(db_session, "A-001", "/media/movies/A-001")
+    _movie(db_session, "B-001", "/media/other/B-001")
+    jf = FakeJellyfin({0: {"Items": [_item("jf-a", "/media/movies/A-001/A-001.strm")], "TotalRecordCount": 1}})
+    jf.get_virtual_folders = lambda: [
+        {"ItemId": "all", "Name": "All", "Locations": ["/media"]},
+        {"ItemId": "movies", "Name": "Movies", "Locations": ["/media/movies"]},
+    ]
+    sync_jellyfin_watch_state(db_session, jf)
+    result = client.get("/api/content/movies", params={"jellyfin_library_id": "movies"}, headers=auth_headers).json()
+    assert result["total"] == 1
+    assert result["rows"][0]["jellyfin_library_name"] == "Movies"
+    db_session.refresh(movie)
+    assert movie.jellyfin_library_id == "movies"
+    options = client.get("/api/jellyfin/libraries/snapshot", headers=auth_headers).json()
+    assert options["data"] == [{"id": "movies", "name": "Movies"}]
+    sync_jellyfin_watch_state(db_session, FakeJellyfin({0: {"Items": [], "TotalRecordCount": 0}}))
+    db_session.refresh(movie)
+    assert movie.jellyfin_library_id is None
+    assert movie.jellyfin_library_name is None

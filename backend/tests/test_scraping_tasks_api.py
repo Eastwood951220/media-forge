@@ -19,6 +19,7 @@ def _movie(db, code="ADN-784") -> Movie:
 
 def test_create_and_list_scraping_tasks(client, admin_user, db_session, tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APP_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr("backend.app.modules.scraping.config.ScrapingConfigService.get_raw_config", lambda _: {"metatube_url": "http://test"})
     monkeypatch.setattr("backend.app.modules.scraping.router.ensure_scraping_worker_started", lambda: None)
     headers = _auth_headers(client)
     movie = _movie(db_session)
@@ -43,6 +44,7 @@ def test_create_and_list_scraping_tasks(client, admin_user, db_session, tmp_path
 
 def test_create_rejects_empty_and_unknown_movies(client, admin_user, db_session, tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APP_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr("backend.app.modules.scraping.config.ScrapingConfigService.get_raw_config", lambda _: {"metatube_url": "http://test"})
     monkeypatch.setattr("backend.app.modules.scraping.router.ensure_scraping_worker_started", lambda: None)
     headers = _auth_headers(client)
 
@@ -57,6 +59,7 @@ def test_create_rejects_empty_and_unknown_movies(client, admin_user, db_session,
 
 def test_cancel_and_retry_endpoints(client, admin_user, db_session, tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APP_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr("backend.app.modules.scraping.config.ScrapingConfigService.get_raw_config", lambda _: {"metatube_url": "http://test"})
     monkeypatch.setattr("backend.app.modules.scraping.router.ensure_scraping_worker_started", lambda: None)
     headers = _auth_headers(client)
     movie = _movie(db_session)
@@ -87,3 +90,21 @@ def test_sql_script_matches_alembic_migration_types() -> None:
         assert "created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()" in block
         assert "updated_at TIMESTAMP WITHOUT TIME ZONE" in block
         assert "updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL" not in block
+
+
+def test_task_list_filters_library_before_pagination(client, admin_user, db_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr("backend.app.modules.scraping.config.ScrapingConfigService.get_raw_config", lambda _: {"metatube_url": "http://test"})
+    monkeypatch.setattr("backend.app.modules.scraping.router.ensure_scraping_worker_started", lambda: None)
+    headers = _auth_headers(client)
+    first = _movie(db_session, "A-001")
+    second = _movie(db_session, "B-001")
+    first.jellyfin_library_id, first.jellyfin_library_name = "one", "库一"
+    second.jellyfin_library_id, second.jellyfin_library_name = "two", "库二"
+    db_session.commit()
+    client.post("/api/scraping/tasks", headers=headers, json={"movie_ids": [str(first.id), str(second.id)]})
+    client.post("/api/scraping/tasks", headers=headers, json={"movie_ids": [str(second.id)]})
+    response = client.get("/api/scraping/tasks", headers=headers, params={"jellyfin_library_id": "one", "size": 1})
+    data = response.json()["data"]
+    assert data["total"] == 1
+    assert data["rows"][0]["jellyfin_libraries"] == [{"id": "one", "name": "库一"}, {"id": "two", "name": "库二"}]

@@ -22,6 +22,7 @@ export interface MovieFilterState {
     storageStatus?: string;
     magnetType?: 'chinese_sub' | 'cracked' | 'both' | 'ltx';
     scrapingStatus?: string;
+    jellyfinLibraryId?: string;
     jellyfinWatchStatus?: string;
     releaseDateFrom: Dayjs | null;
     releaseDateTo: Dayjs | null;
@@ -55,6 +56,7 @@ export interface MovieFilterParams {
     storage_status?: string;
     magnet_type?: 'chinese_sub' | 'cracked' | 'both' | 'ltx';
     scraping_status?: string;
+    jellyfin_library_id?: string;
     jellyfin_watch_status?: string;
     jellyfin_last_played_from?: string;
     jellyfin_last_played_to?: string;
@@ -89,6 +91,7 @@ export function buildMovieFilterParams(state: MovieFilterState): MovieFilterPara
         storage_status: state.storageStatus,
         magnet_type: state.magnetType,
         scraping_status: state.scrapingStatus,
+        jellyfin_library_id: state.jellyfinLibraryId,
         jellyfin_watch_status: state.jellyfinWatchStatus,
         jellyfin_last_played_from: state.jellyfinLastPlayedFrom?.format("YYYY-MM-DD"),
         jellyfin_last_played_to: state.jellyfinLastPlayedTo?.format("YYYY-MM-DD"),
@@ -151,6 +154,9 @@ export function buildMovieFilterDefaultState(config: MovieFilterConfig | undefin
                 break;
             case "scrapingStatus":
                 defaults.scrapingStatus = typeof defaultValue === "string" ? defaultValue : undefined;
+                break;
+            case "jellyfinLibraryId":
+                if (value.visible !== false) defaults.jellyfinLibraryId = typeof defaultValue === "string" ? defaultValue : undefined;
                 break;
             case "jellyfinWatchStatus":
                 defaults.jellyfinWatchStatus = typeof defaultValue === "string" ? defaultValue : undefined;

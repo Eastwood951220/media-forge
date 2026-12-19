@@ -130,6 +130,13 @@ export function createMovieColumns({ onViewDetail, onPush, onDelete, onCd2Sync, 
       },
     },
     {
+      title: '影视库',
+      dataIndex: 'jellyfin_library_name',
+      key: 'jellyfin_library_name',
+      width: 150,
+      render: (value: string | null) => value || '-',
+    },
+    {
       title: 'Jellyfin 观看状态',
       dataIndex: 'jellyfin_watch_status',
       key: 'jellyfin_watch_status',

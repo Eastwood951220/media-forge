@@ -37,6 +37,11 @@ def select_movies_for_storage_sync(
     if movie_ids:
         return query.filter(Movie.id.in_(movie_ids)).all()
 
+    if filters.get("jellyfin_library_id"):
+        from backend.app.modules.jellyfin.sync import library_snapshot_valid
+        if not library_snapshot_valid(db):
+            return []
+
     rows, _total = list_movies_page(
         db,
         MovieListFilters(
@@ -62,6 +67,7 @@ def select_movies_for_storage_sync(
             created_at_to=filters.get("created_at_to"),
             storage_status=filters.get("storage_status"),
             scraping_status=filters.get("scraping_status"),
+            jellyfin_library_id=filters.get("jellyfin_library_id"),
             jellyfin_watch_status=filters.get("jellyfin_watch_status"),
         ),
         sort_by="created_at",

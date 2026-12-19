@@ -75,6 +75,8 @@ export interface Movie {
   scraping_folder?: string
   scraping_checked_at?: string | null
   jellyfin_item_id?: string | null
+  jellyfin_library_id?: string | null
+  jellyfin_library_name?: string | null
   jellyfin_watch_status?: JellyfinWatchStatus | null
   jellyfin_playback_position_ticks?: number | null
   jellyfin_last_played_at?: string | null
@@ -113,7 +115,7 @@ export interface SelectOption<T = string> {
 export type MovieFilterField =
   | 'actors' | 'tags' | 'director' | 'maker' | 'series'
   | 'actorsNot' | 'tagsNot' | 'directorNot' | 'makerNot' | 'seriesNot'
-  | 'storageStatus' | 'scrapingStatus' | 'jellyfinWatchStatus' | 'magnetType' | 'ratingMin' | 'ratingMax'
+  | 'storageStatus' | 'scrapingStatus' | 'jellyfinWatchStatus' | 'jellyfinLibraryId' | 'magnetType' | 'ratingMin' | 'ratingMax'
   | 'actorsCountMin' | 'actorsCountMax'
   | 'releaseDateFrom' | 'releaseDateTo'
   | 'createdAtFrom' | 'createdAtTo'

@@ -21,6 +21,7 @@ def build_watch_sync_trigger(config: Mapping[str, Any]) -> CronTrigger:
 
 def run_scheduled_watch_sync() -> None:
     from backend.app.modules.jellyfin.client import JellyfinClient
+    from backend.app.modules.jellyfin.refresh import refresh_configured_libraries
     from backend.app.modules.jellyfin.sync import config_fingerprint, sync_jellyfin_watch_state
     from backend.app.modules.scraping.config import ScrapingConfigService
     from shared.database.session import get_session_factory
@@ -29,10 +30,16 @@ def run_scheduled_watch_sync() -> None:
     if not config["jellyfin_watch_sync_enabled"]:
         return
     try:
+        client = JellyfinClient(config["jellyfin_base_url"], config["jellyfin_api_key"])
+        try:
+            results = refresh_configured_libraries(config, client=client)
+            logger.info("Scheduled Jellyfin library refresh: %s", [result.to_dict() for result in results])
+        except Exception:
+            logger.exception("Scheduled Jellyfin library refresh failed")
         with get_session_factory()() as db:
             sync_jellyfin_watch_state(
                 db,
-                JellyfinClient(config["jellyfin_base_url"], config["jellyfin_api_key"]),
+                client,
                 fingerprint=config_fingerprint(config),
             )
     except Exception:

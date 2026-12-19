@@ -85,11 +85,11 @@ class ScrapingTaskService:
             raise LookupError("任务不存在")
         return task
 
-    def list_tasks(self, *, user_id: uuid.UUID, page: int, size: int, status: str | None) -> list[ScrapingTask]:
-        return self.repository.list_tasks(created_by=user_id, page=page, size=size, status=status)
+    def list_tasks(self, *, user_id: uuid.UUID, page: int, size: int, status: str | None, jellyfin_library_id: str | None = None) -> list[ScrapingTask]:
+        return self.repository.list_tasks(created_by=user_id, page=page, size=size, status=status, jellyfin_library_id=jellyfin_library_id)
 
-    def count_tasks(self, *, user_id: uuid.UUID, status: str | None) -> int:
-        return self.repository.count_tasks(created_by=user_id, status=status)
+    def count_tasks(self, *, user_id: uuid.UUID, status: str | None, jellyfin_library_id: str | None = None) -> int:
+        return self.repository.count_tasks(created_by=user_id, status=status, jellyfin_library_id=jellyfin_library_id)
 
     def cancel_task(self, task_id: uuid.UUID, user_id: uuid.UUID) -> ScrapingTask:
         task = self.get_task(task_id, user_id)

@@ -33,6 +33,7 @@ class MovieListFilters:
     storage_status: str | None = None
     magnet_type: MagnetType | None = None
     scraping_status: str | None = None
+    jellyfin_library_id: str | None = None
     jellyfin_watch_status: str | None = None
     jellyfin_last_played_from: str | None = None
     jellyfin_last_played_to: str | None = None

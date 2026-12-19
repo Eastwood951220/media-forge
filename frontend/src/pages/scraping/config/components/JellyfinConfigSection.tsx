@@ -1,6 +1,7 @@
 import { SavedSecretInput } from '@/components/common'
 import { revealScrapingSecret } from '@/api/scraping/scrapingConfig'
 import { useCallback, useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Card, Checkbox, Form, Input, Segmented, Space, Switch, Tag, Typography } from 'antd'
 import {
   getJellyfinWatchStatus,
@@ -23,6 +24,7 @@ interface Props {
 
 export default function JellyfinConfigSection({ configured, maskedKey, save }: Props) {
   const { message } = App.useApp()
+  const queryClient = useQueryClient()
   const form = Form.useFormInstance()
   const scheduleType = Form.useWatch('jellyfin_watch_sync_schedule_type', form)
   const syncEnabled = Form.useWatch('jellyfin_watch_sync_enabled', form)
@@ -58,6 +60,9 @@ export default function JellyfinConfigSection({ configured, maskedKey, save }: P
         else message.success(`已触发 ${result.libraries.length} 个影视库刷新`)
       } else {
         const result = await syncJellyfinWatch()
+        void queryClient.invalidateQueries({ queryKey: ['jellyfin', 'librarySnapshot'] })
+        void queryClient.invalidateQueries({ queryKey: ['scrapingTasks'] })
+        void queryClient.invalidateQueries({ queryKey: ['movies'] })
         message.success(`已同步 ${result.matched_count} 部电影的观看状态`)
       }
       await load()
@@ -78,7 +83,7 @@ export default function JellyfinConfigSection({ configured, maskedKey, save }: P
         <Form.Item name="jellyfin_api_key" noStyle><SavedSecretInput configured={configured} loadSavedValue={() => revealScrapingSecret('jellyfin_api_key')} placeholder="留空保持不变" /></Form.Item>
       </Form.Item>
       <Form.Item name="jellyfin_auto_refresh_enabled" label="生成或删除 STRM 后自动刷新影视库" valuePropName="checked"><Switch /></Form.Item>
-      <Form.Item name="jellyfin_watch_sync_enabled" label="定时同步观看状态" valuePropName="checked"><Switch /></Form.Item>
+      <Form.Item name="jellyfin_watch_sync_enabled" label="定时刷新影视库并同步观看状态" valuePropName="checked"><Switch /></Form.Item>
       <Form.Item name="jellyfin_watch_sync_schedule_type" label="同步周期"><Segmented options={[{ label: '每天', value: 'daily' }, { label: '每周', value: 'weekly' }]} /></Form.Item>
       {scheduleType === 'weekly' && <Form.Item name="jellyfin_watch_sync_weekdays" label="星期" rules={[{ validator: (_, value: number[]) => !syncEnabled || value?.length ? Promise.resolve() : Promise.reject(new Error('请选择星期')) }]}><Checkbox.Group options={weekdays} /></Form.Item>}
       <Form.Item name="jellyfin_watch_sync_time_of_day" label="同步时间" rules={[{ required: true, message: '请选择同步时间' }]}><Input type="time" /></Form.Item>

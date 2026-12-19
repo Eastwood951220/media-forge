@@ -9,6 +9,7 @@ export type ScrapingTaskStatus =
 export type ScrapingItemStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped'
 
 export interface ScrapingTask {
+  jellyfin_libraries?: Array<{ id: string; name: string }>
   linkage_job_id?: string | null
   id: string
   status: ScrapingTaskStatus
