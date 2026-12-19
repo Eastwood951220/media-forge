@@ -34,6 +34,7 @@ function DailyRecommendationPage() {
   const [refreshing, setRefreshing] = useState(false)
   const [batchAction, setBatchAction] = useState<BatchAction | null>(null)
   const [cardAction, setCardAction] = useState<{ id: string; action: CardAction } | null>(null)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
 
   const params = useMemo<DailyRecommendationListParams>(() => {
     const next: DailyRecommendationListParams = { page, limit: pageSize }
@@ -51,6 +52,10 @@ function DailyRecommendationPage() {
   const rows = query.data?.rows ?? []
   const counts = query.data?.counts ?? EMPTY_COUNTS
   const allTotal = query.data?.all_total ?? query.data?.total ?? 0
+  const selectedRowIds = useMemo(
+    () => rows.filter((row) => selectedIds.includes(row.id)).map((row) => row.id),
+    [rows, selectedIds],
+  )
 
   const invalidate = async () => {
     await Promise.all([
@@ -63,11 +68,22 @@ function DailyRecommendationPage() {
   const handleKindChange = (nextKind?: DailyRecommendationKind) => {
     setKind(nextKind)
     setPage(1)
+    setSelectedIds([])
   }
 
   const handleSearch = (value: string) => {
     setKeyword(value.trim())
     setPage(1)
+    setSelectedIds([])
+  }
+
+  const handleSelect = (id: string, selected: boolean) => {
+    setSelectedIds((previous) => {
+      if (selected) {
+        return previous.includes(id) ? previous : [...previous, id]
+      }
+      return previous.filter((selectedId) => selectedId !== id)
+    })
   }
 
   const handleRefresh = async () => {
@@ -115,13 +131,13 @@ function DailyRecommendationPage() {
     }
   }
 
-  const runBatch = async (action: BatchAction) => {
-    if (rows.length === 0) {
-      message.warning('当前页没有可保存的条目')
+  const runSelectedBatch = async (action: BatchAction) => {
+    if (selectedRowIds.length === 0) {
+      message.warning('请先勾选要保存的条目')
       return
     }
     setBatchAction(action)
-    const ids = rows.map((row) => row.id)
+    const ids = selectedRowIds
     try {
       if (action === 'save') {
         const result = await saveDailyRecommendations(ids)
@@ -131,6 +147,7 @@ function DailyRecommendationPage() {
         const taskId = result.storage_task?.id
         message.success(taskId ? `已创建存储任务 ${taskId}` : '已保存并创建存储任务')
       }
+      setSelectedIds([])
       await invalidate()
     } catch {
       // The request layer reports the error.
@@ -143,9 +160,11 @@ function DailyRecommendationPage() {
     if (nextPageSize !== pageSize) {
       setPageSize(nextPageSize)
       setPage(1)
+      setSelectedIds([])
       return
     }
     setPage(nextPage)
+    setSelectedIds([])
   }
 
   return (
@@ -194,7 +213,7 @@ function DailyRecommendationPage() {
           ))}
         </Space>
 
-        <Space wrap className={styles.toolbarActions}>
+        <div className={styles.toolbarActions}>
           <Input.Search
             allowClear
             placeholder="搜索番号或标题"
@@ -204,26 +223,33 @@ function DailyRecommendationPage() {
               if (!event.target.value) {
                 setKeyword('')
                 setPage(1)
+                setSelectedIds([])
               }
             }}
             className={styles.searchInput}
           />
-          <Button
-            loading={batchAction === 'save'}
-            disabled={batchAction !== null || rows.length === 0}
-            onClick={() => void runBatch('save')}
-          >
-            一键保存本页
-          </Button>
-          <Button
-            type="primary"
-            loading={batchAction === 'store'}
-            disabled={batchAction !== null || rows.length === 0}
-            onClick={() => void runBatch('store')}
-          >
-            一键保存并存储本页
-          </Button>
-        </Space>
+          <span className={styles.selectionCount}>已选 {selectedRowIds.length} 项</span>
+          <div role="group" aria-label="批量操作" className={styles.batchButtons}>
+            <Space wrap>
+              <Button
+                autoInsertSpace={false}
+                loading={batchAction === 'save'}
+                disabled={batchAction !== null || selectedRowIds.length === 0}
+                onClick={() => void runSelectedBatch('save')}
+              >
+                保存
+              </Button>
+              <Button
+                type="primary"
+                loading={batchAction === 'store'}
+                disabled={batchAction !== null || selectedRowIds.length === 0}
+                onClick={() => void runSelectedBatch('store')}
+              >
+                保存并存储
+              </Button>
+            </Space>
+          </div>
+        </div>
       </div>
 
       {query.isError && (
@@ -247,8 +273,10 @@ function DailyRecommendationPage() {
               <RecommendationCard
                 key={row.id}
                 row={row}
+                selected={selectedIds.includes(row.id)}
                 busyAction={cardAction?.id === row.id ? cardAction.action : null}
                 disabled={batchAction !== null || (cardAction !== null && cardAction.id !== row.id)}
+                onSelect={handleSelect}
                 onSave={(item) => void saveOne(item)}
                 onStore={(item) => void storeOne(item)}
               />

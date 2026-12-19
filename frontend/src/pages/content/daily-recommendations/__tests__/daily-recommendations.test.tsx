@@ -9,6 +9,7 @@ import {
   saveAndStoreDailyRecommendations,
   saveDailyRecommendations,
 } from '@/api/content/dailyRecommendations'
+import { useImageBlurStore } from '@/stores/useImageBlurStore'
 import DailyRecommendationPage from '../DailyRecommendationPage'
 
 vi.mock('@/api/content/dailyRecommendations', () => ({
@@ -68,6 +69,7 @@ function renderPage() {
 describe('DailyRecommendationPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useImageBlurStore.setState({ enabled: true })
     vi.mocked(fetchDailyRecommendations).mockResolvedValue(listResponse() as never)
     vi.mocked(refreshDailyRecommendations).mockResolvedValue({
       count: 3,
@@ -102,6 +104,7 @@ describe('DailyRecommendationPage', () => {
     expect(within(card).getByText('2026-12-19')).toBeInTheDocument()
     expect(within(card).getByText('含中字磁链')).toBeInTheDocument()
     expect(within(card).getByText('今日新种')).toBeInTheDocument()
+    expect(within(card).getByRole('checkbox', { name: '选择 ABC-001' })).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'ABC-001 测试标题' })).toHaveAttribute(
       'href',
       'https://javdb.com/v/abc111',
@@ -114,7 +117,7 @@ describe('DailyRecommendationPage', () => {
     renderPage()
     const card = await screen.findByTestId('recommendation-card')
 
-    await user.click(within(card).getByRole('button', { name: '一键保存' }))
+    await user.click(within(card).getByRole('button', { name: '保存' }))
 
     await waitFor(() => {
       expect(saveDailyRecommendations).toHaveBeenCalledWith(['rec-1'])
@@ -129,7 +132,7 @@ describe('DailyRecommendationPage', () => {
     renderPage()
     const card = await screen.findByTestId('recommendation-card')
 
-    await user.click(within(card).getByRole('button', { name: '一键保存并存储' }))
+    await user.click(within(card).getByRole('button', { name: '保存并存储' }))
 
     await waitFor(() => {
       expect(saveAndStoreDailyRecommendations).toHaveBeenCalledWith(['rec-1'])
@@ -150,5 +153,52 @@ describe('DailyRecommendationPage', () => {
         expect.objectContaining({ kind: 'today_first', page: 1, limit: 24 }),
       )
     })
+  })
+
+  it('applies batch save and store actions only to checked cards', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchDailyRecommendations).mockResolvedValue({
+      ...listResponse(),
+      rows: [
+        row,
+        {
+          ...row,
+          id: 'rec-2',
+          source_key: 'https://javdb.com/v/xyz222',
+          source_url: 'https://javdb.com/v/xyz222',
+          code: 'XYZ-002',
+          title: 'XYZ-002 第二部',
+        },
+      ],
+      total: 2,
+      all_total: 2,
+    } as never)
+    renderPage()
+    await screen.findAllByTestId('recommendation-card')
+
+    expect(screen.queryByText('一键保存本页')).not.toBeInTheDocument()
+    expect(screen.queryByText('一键保存并存储本页')).not.toBeInTheDocument()
+    const batch = screen.getByRole('group', { name: '批量操作' })
+    expect(within(batch).getByRole('button', { name: '保存' })).toBeDisabled()
+    expect(within(batch).getByRole('button', { name: '保存并存储' })).toBeDisabled()
+
+    await user.click(screen.getByRole('checkbox', { name: '选择 ABC-001' }))
+    await user.click(within(batch).getByRole('button', { name: '保存' }))
+    await waitFor(() => {
+      expect(saveDailyRecommendations).toHaveBeenCalledWith(['rec-1'])
+    })
+
+    await user.click(screen.getByRole('checkbox', { name: '选择 XYZ-002' }))
+    await user.click(within(batch).getByRole('button', { name: '保存并存储' }))
+    await waitFor(() => {
+      expect(saveAndStoreDailyRecommendations).toHaveBeenCalledWith(['rec-2'])
+    })
+  })
+
+  it('uses the shared blurred image treatment for covers', async () => {
+    renderPage()
+
+    const image = await screen.findByAltText('ABC-001')
+    expect(image.className).toMatch(/blurred/)
   })
 })

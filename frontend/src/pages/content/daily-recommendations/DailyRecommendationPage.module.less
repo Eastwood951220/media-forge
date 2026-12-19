@@ -67,7 +67,22 @@
 }
 
 .toolbarActions {
-  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
+.selectionCount {
+  color: var(--recommendation-card-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.batchButtons {
+  display: inline-flex;
 }
 
 .searchInput {
@@ -102,8 +117,13 @@
   box-shadow: 0 8px 22px rgb(15 23 42 / 16%);
 }
 
+.coverWrap {
+  position: relative;
+}
+
 .coverLink {
   display: block;
+  width: 100%;
   aspect-ratio: 3 / 2;
   overflow: hidden;
   background: var(--recommendation-cover-bg);
@@ -113,12 +133,31 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
   transition: transform 0.28s ease;
 }
 
-.card:hover .cover {
+.coverImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover !important;
+}
+
+.coverLink:hover .cover {
   transform: scale(1.03);
+}
+
+.imageCheckbox {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
 }
 
 .coverFallback {
@@ -209,7 +248,7 @@
 .cardActions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   padding-top: 4px;
 }

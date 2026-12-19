@@ -1,10 +1,10 @@
-import { useState } from 'react'
 import { StarFilled } from '@ant-design/icons'
-import { Button, Space, Tag, Tooltip } from 'antd'
+import { Button, Checkbox, Space, Tag, Tooltip } from 'antd'
 import type {
   DailyRecommendation,
   DailyRecommendationKind,
 } from '@/api/content/dailyRecommendations/types'
+import { BlurredImage } from '@/components/BlurredImage'
 import {
   KIND_LABELS,
   recommendationTagColor,
@@ -16,7 +16,9 @@ type CardAction = 'save' | 'store'
 interface RecommendationCardProps {
   row: DailyRecommendation
   busyAction: CardAction | null
+  selected: boolean
   disabled?: boolean
+  onSelect: (id: string, selected: boolean) => void
   onSave: (row: DailyRecommendation) => void
   onStore: (row: DailyRecommendation) => void
 }
@@ -24,37 +26,45 @@ interface RecommendationCardProps {
 export function RecommendationCard({
   row,
   busyAction,
+  selected,
   disabled = false,
+  onSelect,
   onSave,
   onStore,
 }: RecommendationCardProps) {
-  const [coverFailed, setCoverFailed] = useState(false)
   const badges = row.tags.length
     ? row.tags
     : row.labels.map((label: DailyRecommendationKind) => KIND_LABELS[label])
 
   return (
     <article className={styles.card} data-testid="recommendation-card">
-      <a
-        className={styles.coverLink}
-        href={row.source_url}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`查看封面：${row.code || row.title || '影片'}`}
-      >
-        {row.cover && !coverFailed ? (
-          <img
-            className={styles.cover}
+      <div className={styles.coverWrap}>
+        <a
+          className={styles.coverLink}
+          href={row.source_url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`查看封面：${row.code || row.title || '影片'}`}
+        >
+          <BlurredImage
             src={row.cover}
             alt={row.code || row.title}
-            loading="lazy"
+            className={styles.cover}
+            imageClassName={styles.coverImage}
+            preview={false}
+            stopPropagation={false}
             referrerPolicy="no-referrer"
-            onError={() => setCoverFailed(true)}
+            fallback={<span className={styles.coverFallback}>{row.code || '暂无封面'}</span>}
           />
-        ) : (
-          <span className={styles.coverFallback}>{row.code || '暂无封面'}</span>
-        )}
-      </a>
+        </a>
+        <Checkbox
+          className={styles.imageCheckbox}
+          checked={selected}
+          aria-label={`选择 ${row.code || row.title}`}
+          onClick={(event) => event.stopPropagation()}
+          onChange={(event) => onSelect(row.id, event.target.checked)}
+        />
+      </div>
       <div className={styles.cardBody}>
         <a
           className={styles.title}
@@ -98,11 +108,12 @@ export function RecommendationCard({
           <Tooltip title="保存到电影列表">
             <Button
               size="small"
+              autoInsertSpace={false}
               loading={busyAction === 'save'}
               disabled={disabled || row.saved || (busyAction !== null && busyAction !== 'save')}
               onClick={() => onSave(row)}
             >
-              {row.saved ? '已保存' : '一键保存'}
+              {row.saved ? '已保存' : '保存'}
             </Button>
           </Tooltip>
           <Tooltip title="保存并创建存储任务">
@@ -113,7 +124,7 @@ export function RecommendationCard({
               disabled={disabled || (busyAction !== null && busyAction !== 'store')}
               onClick={() => onStore(row)}
             >
-              一键保存并存储
+              保存并存储
             </Button>
           </Tooltip>
         </div>
