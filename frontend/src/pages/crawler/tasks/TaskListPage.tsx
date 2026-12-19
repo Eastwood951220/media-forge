@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { App, Input, Modal, Select } from 'antd'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -15,7 +15,7 @@ import type {
 } from '@/api/crawler/crawlTask/types'
 import { queryKeys } from '@/api/queryKeys'
 import { invalidateCrawlerRunLists, invalidateCrawlerTaskLists } from '@/api/queryInvalidation'
-import { fetchActressesFromTask } from '@/api/content/actresses'
+import { fetchActresses, fetchActressesFromTask } from '@/api/content/actresses'
 import TaskListCards from '@/pages/crawler/tasks/components/TaskListCards'
 import type { CrawlTask, TaskUrlEntry } from '@/api/crawler/crawlTask/types'
 import BatchTaskCreateDrawer from './components/BatchTaskCreateDrawer'
@@ -83,6 +83,7 @@ function TaskListPage() {
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([])
   const [batchRunSubmitting, setBatchRunSubmitting] = useState(false)
   const [fetchingActressTaskId, setFetchingActressTaskId] = useState<string | null>(null)
+  const [actressProfileByTaskUrlId, setActressProfileByTaskUrlId] = useState<Record<string, string>>({})
   const [actressPickerTask, setActressPickerTask] = useState<CrawlTask | null>(null)
   const [selectedActressTaskUrlId, setSelectedActressTaskUrlId] = useState<string | undefined>()
 
@@ -220,6 +221,19 @@ function TaskListPage() {
       })
       await queryClient.invalidateQueries({ queryKey: queryKeys.actresses.all() })
       if (result.matched) {
+        const matchedProfile = result.profiles.find((profile) => (
+          (profile.source_task_url_ids || []).some((id) => String(id) === String(taskUrlId))
+        )) ?? result.profiles[0]
+        if (matchedProfile) {
+          setActressProfileByTaskUrlId((previous) => {
+            const next = {...previous}
+            for (const urlId of matchedProfile.source_task_url_ids || []) {
+              next[String(urlId)] = matchedProfile.id
+            }
+            next[taskUrlId] = matchedProfile.id
+            return next
+          })
+        }
         await message.success(`已获取 ${result.profiles.length} 位女优资料`)
         return
       }
@@ -256,6 +270,46 @@ function TaskListPage() {
     }
   }, [message, queryClient])
 
+  const openOrFetchActress = useCallback(async (task: CrawlTask, taskUrlId: string) => {
+    const knownProfileId = actressProfileByTaskUrlId[taskUrlId]
+    if (knownProfileId) {
+      void navigate({ to: '/content/actresses/$id', params: { id: knownProfileId } })
+      return
+    }
+
+    setFetchingActressTaskId(task.id)
+    try {
+      const existing = await fetchActresses({
+        source_task_id: task.id,
+        limit: 40,
+        page: 1,
+      })
+      const profile = existing.items.find((item) => (
+        (item.source_task_url_ids || []).some((id) => String(id) === String(taskUrlId))
+      )) ?? existing.items.find((item) => (
+        (item.source_task_ids || []).some((id) => String(id) === String(task.id))
+      ))
+      if (profile) {
+        setActressProfileByTaskUrlId((previous) => {
+          const next = {...previous}
+          for (const urlId of profile.source_task_url_ids || []) {
+            next[String(urlId)] = profile.id
+          }
+          next[taskUrlId] = profile.id
+          return next
+        })
+        navigate({ to: '/content/actresses/$id', params: { id: profile.id } })
+        return
+      }
+    } catch {
+      // Fall through to the existing fetch flow; the fetch endpoint reports its own error.
+    } finally {
+      setFetchingActressTaskId(null)
+    }
+
+    await submitActressFetch(task, taskUrlId)
+  }, [actressProfileByTaskUrlId, navigate, submitActressFetch])
+
   const handleFetchActresses = useCallback((task: CrawlTask) => {
     const actorUrls = getActorUrls(task)
     if (actorUrls.length === 0) {
@@ -263,12 +317,12 @@ function TaskListPage() {
       return
     }
     if (actorUrls.length === 1 && actorUrls[0].id) {
-      void submitActressFetch(task, actorUrls[0].id)
+      void openOrFetchActress(task, actorUrls[0].id)
       return
     }
     setActressPickerTask(task)
     setSelectedActressTaskUrlId(undefined)
-  }, [message, submitActressFetch])
+  }, [message, openOrFetchActress])
 
   const selectedActorUrls = actressPickerTask ? getActorUrls(actressPickerTask) : []
 
@@ -282,8 +336,21 @@ function TaskListPage() {
     const task = actressPickerTask
     const taskUrlId = selectedActressTaskUrlId
     handleActressPickerCancel()
-    void submitActressFetch(task, taskUrlId)
-  }, [actressPickerTask, handleActressPickerCancel, selectedActressTaskUrlId, submitActressFetch])
+    void openOrFetchActress(task, taskUrlId)
+  }, [actressPickerTask, handleActressPickerCancel, openOrFetchActress, selectedActressTaskUrlId])
+
+  const actressProfileIdByTaskId = useMemo(() => {
+    const profileIds: Record<string, string> = {}
+    for (const task of tasks as CrawlTask[]) {
+      const actorUrls = getActorUrls(task)
+      if (actorUrls.length !== 1) continue
+      const actorUrlId = actorUrls[0]?.id
+      if (!actorUrlId) continue
+      const profileId = actressProfileByTaskUrlId[actorUrlId]
+      if (profileId) profileIds[task.id] = profileId
+    }
+    return profileIds
+  }, [tasks, actressProfileByTaskUrlId])
 
   const taskStats = useCrawlerRuntimeStore((state) => state.taskStats)
 
@@ -324,6 +391,7 @@ function TaskListPage() {
           onViewMovies={(task) => navigate({ to: '/content/movies', search: { task_id: task.id } })}
           onFetchActresses={handleFetchActresses}
           fetchingActressTaskId={fetchingActressTaskId}
+          actressProfileIdByTaskId={actressProfileIdByTaskId}
           onTemporaryTaskClick={openTemporaryModal}
           onBatchTaskClick={() => setBatchDrawerOpen(true)}
           current={current}

@@ -206,6 +206,21 @@ describe('TaskListCards action alignment', () => {
     expect(screen.queryByRole('button', { name: /获取 Aligned Task 的女优资料/ })).not.toBeInTheDocument()
   })
 
+  it('switches the actress action to viewing an acquired profile', () => {
+    const onFetchActresses = vi.fn()
+    renderCards({
+      onFetchActresses,
+      actressProfileIdByTaskId: { 'task-1': 'actress-1' },
+    })
+
+    const button = screen.getByRole('button', { name: /查看 Aligned Task 的女优资料/ })
+    expect(button).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /获取 Aligned Task 的女优资料/ })).not.toBeInTheDocument()
+
+    fireEvent.click(button)
+    expect(onFetchActresses).toHaveBeenCalledWith(expect.objectContaining({ id: 'task-1' }))
+  })
+
   it('calls batch create handler from the toolbar', () => {
     const onBatchTaskClick = vi.fn()
     const { container } = renderCards({ onBatchTaskClick })

@@ -6,6 +6,7 @@ import {
   PlusOutlined,
   ReloadOutlined,
   StopOutlined,
+  UserOutlined,
   UserAddOutlined,
 } from '@ant-design/icons'
 import { Button, Checkbox, Dropdown, Empty, Input, Pagination, Popover, Space, Spin, Switch, Tag, Tooltip, Typography } from 'antd'
@@ -37,6 +38,7 @@ type TaskListCardsProps = {
   onViewMovies: (task: CrawlTask) => void
   onFetchActresses: (task: CrawlTask) => void
   fetchingActressTaskId?: string | null
+  actressProfileIdByTaskId?: Record<string, string>
   onTemporaryTaskClick: () => void
   onBatchTaskClick: () => void
   current: number
@@ -175,6 +177,7 @@ function TaskCard({
   onViewMovies,
   onFetchActresses,
   fetchingActressTaskId,
+  actressProfileIdByTaskId,
 }: {
   task: CrawlTask
   runtime: CrawlTaskRuntimeSnapshot | undefined
@@ -191,6 +194,7 @@ function TaskCard({
   onViewMovies: (task: CrawlTask) => void
   onFetchActresses: (task: CrawlTask) => void
   fetchingActressTaskId?: string | null
+  actressProfileIdByTaskId?: Record<string, string>
 }) {
   const urlNames = getUrlNames(task)
   const runtimeStatus = runtime?.runtime_status ?? 'idle'
@@ -204,6 +208,7 @@ function TaskCard({
   const canStop = runtimeReady && (runtimeStatus === 'queued' || runtimeStatus === 'running') && Boolean(runtime?.latest_run_id)
   const canRestart = runtimeReady && runtimeStatus === 'stopped' && Boolean(runtime?.latest_run_id)
   const hasActorUrl = task.urls.some((url) => url.url_type === 'actors')
+  const actressProfileId = actressProfileIdByTaskId?.[task.id]
 
   const toggleSelected = (checked: boolean) => {
     onSelectedTaskIdsChange(
@@ -314,12 +319,12 @@ function TaskCard({
             />
           </Tooltip>
           {hasActorUrl && (
-            <Tooltip title="获取女优资料">
+            <Tooltip title={actressProfileId ? '查看女优资料' : '获取女优资料'}>
               <Button
-                aria-label={`获取 ${task.name} 的女优资料`}
+                aria-label={`${actressProfileId ? '查看' : '获取'} ${task.name} 的女优资料`}
                 type="text"
                 size="small"
-                icon={<UserAddOutlined />}
+                icon={actressProfileId ? <UserOutlined /> : <UserAddOutlined />}
                 loading={fetchingActressTaskId === task.id}
                 onClick={() => onFetchActresses(task)}
               />
@@ -376,6 +381,7 @@ function TaskListCards({
   onViewMovies,
   onFetchActresses,
   fetchingActressTaskId,
+  actressProfileIdByTaskId,
   onTemporaryTaskClick,
   onBatchTaskClick,
   current,
@@ -449,6 +455,7 @@ function TaskListCards({
                 onViewMovies={onViewMovies}
                 onFetchActresses={onFetchActresses}
                 fetchingActressTaskId={fetchingActressTaskId}
+                actressProfileIdByTaskId={actressProfileIdByTaskId}
               />
             ))}
           </div>
