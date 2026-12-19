@@ -337,3 +337,38 @@ def test_magnet_normalization_recognizes_subtitle_code_suffixes():
     for suffix in ("U", "CD1", "COVER"):
         document = normalize_magnet(uuid4(), {"name": f"SDDE-777-{suffix}.LTX.torrent"})
         assert document["has_chinese_sub"] is False
+
+
+def test_ed2k_ltx_refresh_replaces_old_metadata_only_record_and_selects_it(db_session):
+    from backend.app.modules.content.movies.magnet_identity import build_magnet_dedupe_key
+    from backend.app.modules.storage.worker.attempts import ordered_magnet_attempts
+    from backend.app.modules.storage.worker.target_planning import plan_storage_attempt
+    from types import SimpleNamespace
+
+    movie = Movie(code="NITR-040", source_name="NITR-040")
+    db_session.add(movie)
+    db_session.flush()
+    metadata = {"name": "NITR-040 4K .mp4 LTX", "size_text": "21.71GB", "file_count": 1,
+                "file_text": "1個文件", "date": "2026-12-19", "tags": ["ED2K", "高清", "LTX破解"]}
+    upsert_magnets(db_session, movie.id, {}, [
+        {"magnet": "magnet:?xt=urn:btih:" + "a" * 40, "name": "NITR-040-HD", "size": 5560.32, "file_count": 1},
+        metadata,
+    ])
+    db_session.commit()
+    placeholder = next(m for m in movie.magnets if not m.magnet_url)
+    placeholder_id = placeholder.id
+    original = "ed2k://|file|NITR-040-LTX.mp4|23310991360|0123456789abcdef0123456789abcdef|/"
+    new = {**metadata, "magnet": original}
+    upsert_magnets(db_session, movie.id, {}, [new])
+    db_session.commit()
+    db_session.expire_all()
+    assert len(movie.magnets) == 2
+    selected = next(m for m in movie.magnets if m.selected)
+    assert selected.id == placeholder_id
+    assert selected.magnet_url == original
+    assert selected.info_hash is None
+    assert selected.dedupe_key == "ed2k:0123456789abcdef0123456789abcdef"
+    assert build_magnet_dedupe_key(str(movie.id), {**new, "name": "different"}) == selected.dedupe_key
+    magnet = ordered_magnet_attempts(movie, 2)[0]
+    assert magnet["magnet_url"] == original
+    assert plan_storage_attempt(SimpleNamespace(id="task", movie_code=movie.code, target_locations=["A"]), {}, magnet).target_paths == ["/Movies/A/NITR-040-LTX"]

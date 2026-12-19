@@ -164,7 +164,7 @@ def test_save_endpoint_links_existing_movie_and_handles_missing_ids(
         title="保存测试",
         event_date=service.local_today(),
         position=1,
-        movie_id=movie_id,
+        movie_id=None,
     )
 
     response = client.post(
@@ -200,7 +200,7 @@ def test_save_and_store_endpoint_creates_storage_task_and_links_row(
     session.close()
     row_id = _seed_recommendation(
         code="STORE-API",
-        labels=["today_new"],
+        labels=["today_first"],
         title="存储测试",
         event_date=service.local_today(),
         position=1,
@@ -228,3 +228,36 @@ def test_save_and_store_endpoint_creates_storage_task_and_links_row(
         assert str(row.storage_task_id) == task_id
     finally:
         session.close()
+
+
+def test_daily_magnet_refresh_queues_run_using_recommendation_source(client, admin_user, monkeypatch):
+    from backend.app.models.crawl_task import CrawlTask
+    from backend.app.models.crawl_run import CrawlRunDetailTask
+
+    headers = _headers(client)
+    with TestingSessionLocal() as db:
+        task = CrawlTask(name="source-task", storage_location="A", owner_id=admin_user.id)
+        db.add(task)
+        db.flush()
+        movie = Movie(code="NITR-040", source_url="https://www.javbus.com/NITR-040",
+                      source_name="Test", source_task_ids=[task.id])
+        db.add(movie)
+        db.flush()
+        movie_id = movie.id
+        db.commit()
+    rec_id = _seed_recommendation(code="NITR-040", labels=["today_new"], title="Test",
+                                  event_date=service.local_today(), position=1, movie_id=movie_id)
+    enqueued = []
+    monkeypatch.setattr("backend.app.modules.content.movies.magnet_refresh.get_runtime_state",
+                        lambda: type("Runtime", (), {"enqueue_run": lambda self, run_id: enqueued.append(run_id)})())
+    monkeypatch.setattr("backend.app.modules.content.movies.magnet_refresh.ensure_crawler_worker_started", lambda _: None)
+    response = client.post("/api/content/daily-recommendations/magnet-refresh", json={"ids": [str(rec_id)]}, headers=headers)
+    assert response.status_code == 201
+    run = response.json()["data"]
+    assert run["crawl_mode"] == "magnet_refresh" and run["status"] == "queued"
+    assert enqueued == [run["id"]]
+    with TestingSessionLocal() as db:
+        detail = db.query(CrawlRunDetailTask).filter_by(run_id=uuid.UUID(run["id"])).one()
+        assert detail.source_url == "https://javdb.com/v/nitr-040"
+        from backend.app.modules.content.movies.magnet_refresh import _movie_detail_request
+        assert _movie_detail_request(db.get(Movie, movie_id), detail).source == "javdb"

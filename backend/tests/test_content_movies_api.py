@@ -873,7 +873,14 @@ def test_execute_magnet_refresh_updates_only_magnets(db_session, test_user, monk
                         "size_text": "1.2GB",
                         "file_text": "1 file",
                         "has_chinese_sub": True,
-                    }
+                    },
+                    {
+                        "magnet": "ed2k://|file|MAG-777-LTX.mp4|23310991360|0123456789abcdef0123456789abcdef|/",
+                        "name": "MAG-777-LTX.mp4",
+                        "size_text": "21.71GB",
+                        "file_count": 1,
+                        "tags": ["ED2K", "LTX破解"],
+                    },
                 ],
             })
 
@@ -884,7 +891,8 @@ def test_execute_magnet_refresh_updates_only_magnets(db_session, test_user, monk
     db_session.refresh(movie)
     magnets = db_session.query(MovieMagnet).filter(MovieMagnet.movie_id == movie.id).all()
     assert result["saved"] == 1
-    assert magnets[0].magnet_url == "magnet:?xt=urn:btih:abcdef"
+    assert any(m.magnet_url == "magnet:?xt=urn:btih:abcdef" for m in magnets)
+    assert next(m for m in magnets if m.selected).magnet_url.startswith("ed2k://|file|")
     assert movie.source_name == "原始标题"
     assert movie.actors == ["演员A"]
     assert movie.tags == ["标签A"]

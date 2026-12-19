@@ -156,7 +156,7 @@ def test_root_recovery_rejects_other_movie_codes() -> None:
     ]
 
 
-def test_root_recovery_rejects_other_storage_task_folders() -> None:
+def test_root_recovery_rejects_other_storage_tasks_and_magnets() -> None:
     from backend.app.modules.storage.worker.file_finder import find_recovery_video_files
 
     class Provider:
@@ -187,9 +187,7 @@ def test_root_recovery_rejects_other_storage_task_folders() -> None:
         config={"video_extensions": [".mp4"], "minimum_video_size_mb": 100},
     )
 
-    assert [file["path"] for file in result.accepted_files] == [
-        "/云下载/storage_f9f98752-773d/attempt_01_m1/MIMK-293/MIMK-293.mp4"
-    ]
+    assert result.accepted_files == []
     assert result.log_context["rejected_files"] == [
         {
             "name": "MIMK-293.mp4",
@@ -197,7 +195,14 @@ def test_root_recovery_rejects_other_storage_task_folders() -> None:
             "resolved_path": "/云下载/storage_790269c8-95c4/MIMK-293/MIMK-293.mp4",
             "size": 943718400,
             "reason": "outside_storage_task_folder",
-        }
+        },
+        {
+            "name": "MIMK-293.mp4",
+            "raw_path": "/Search/MIMK-293-current.mp4",
+            "resolved_path": "/云下载/storage_f9f98752-773d/attempt_01_m1/MIMK-293/MIMK-293.mp4",
+            "size": 943718400,
+            "reason": "outside_magnet_attempt",
+        },
     ]
 
 
@@ -219,7 +224,7 @@ def test_root_recovery_normalizes_cloud_mount_prefix_to_download_root() -> None:
     result = find_recovery_video_files(
         provider=Provider(),
         search_terms=["MIMK-293"],
-        task_download_folder="/云下载/storage_f9f98752-773d/attempt_02_m2",
+        task_download_folder="/云下载/storage_f9f98752-773d/attempt_02_m1",
         download_root="/云下载",
         movie_code="MIMK-293",
         config={"video_extensions": [".mp4"], "minimum_video_size_mb": 100},

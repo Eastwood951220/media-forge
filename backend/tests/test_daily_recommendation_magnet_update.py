@@ -136,3 +136,23 @@ def test_saved_first_recommendation_does_not_update_magnets(
     )
 
     assert row.movie_id == movie.id
+
+
+def test_save_and_store_does_not_push_old_magnet_if_refresh_has_no_usable_link(db_session, test_user, monkeypatch):
+    movie = Movie(code="REFRESH-001", source_name="old")
+    db_session.add(movie)
+    db_session.flush()
+    row = _recommendation_row(movie_id=movie.id, labels=["today_new"])
+    db_session.add(row)
+    db_session.commit()
+    monkeypatch.setattr(service, "_fetch_recommendation_movie_detail", lambda *_: {
+        "code": movie.code, "source_name": "new",
+        "magnets": [{"name": "REFRESH-001 LTX", "magnet": "", "size_text": "2GB"}],
+    })
+    class Storage:
+        def create_batch_push(self, *_args):
+            raise AssertionError("must not push old magnet after refresh failure")
+    with pytest.raises(service.RecommendationFetchError, match="未提取到可推送链接"):
+        service.save_and_store_daily_recommendations(
+            db_session, ids=[row.id], user_id=test_user.id, storage_service=Storage(), spider=object(),
+        )

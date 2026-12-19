@@ -23,4 +23,6 @@ def test_build_movie_storage_target_folders_inserts_vr_directory_for_vr_movies(d
         "/Movies/日本/巨乳/VR/VR-001-C",
         "/Movies/日本/巨乳/VR/VR-001-U",
         "/Movies/日本/巨乳/VR/VR-001-UC",
+        "/Movies/日本/巨乳/VR/VR-001-LTX",
+        "/Movies/日本/巨乳/VR/VR-001-LTXC",
     ]

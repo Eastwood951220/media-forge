@@ -13,7 +13,7 @@ def test_generate_default_alias() -> None:
     assert alias == "云存储_20260704112233_0007"
 
 
-def test_order_magnet_candidates_selected_first_then_weight() -> None:
+def test_order_magnet_candidates_uses_weight_instead_of_stale_selected_flag() -> None:
     magnets = [
         {"id": "low", "weight": 1, "selected": False},
         {"id": "selected", "weight": 2, "selected": True},
@@ -21,8 +21,8 @@ def test_order_magnet_candidates_selected_first_then_weight() -> None:
     ]
 
     assert [m["id"] for m in order_magnet_candidates(magnets, max_attempts=3)] == [
-        "selected",
         "high",
+        "selected",
         "low",
     ]
 
@@ -35,8 +35,8 @@ def test_order_magnet_candidates_limits_attempts() -> None:
     ]
 
     assert [m["id"] for m in order_magnet_candidates(magnets, max_attempts=2)] == [
-        "selected",
         "high",
+        "middle",
     ]
 
 
@@ -164,3 +164,85 @@ def test_code_subtitle_suffix_is_preserved_in_ltx_storage():
         assert build_video_filename("SDDE-777", "video.mp4", tags, 0, 1) == "SDDE-777-LTXC.mp4"
     assert build_video_filename("SDDE-777", "SDDE-777-UC.mp4", [], 0, 1) == "SDDE-777-UC.mp4"
     assert build_video_filename("SDDE-777", "SDDE-777-C.mp4", [], 0, 1) == "SDDE-777-C.mp4"
+
+
+def test_push_uses_current_best_weight_even_if_old_selected_flag_is_stale():
+    from types import SimpleNamespace
+    from backend.app.modules.storage.worker.attempts import ordered_magnet_attempts
+    from backend.app.modules.storage.worker.target_planning import plan_storage_attempt
+
+    movie = SimpleNamespace(magnets=[
+        SimpleNamespace(id="old", magnet_url="magnet:old", tags=[], name="ABC-123", has_chinese_sub=False,
+                        weight=10, selected=True, date="2026-12-19"),
+        SimpleNamespace(id="new", magnet_url="magnet:new", tags=[], name="ABC-123-U.mp4", has_chinese_sub=True,
+                        weight=100, selected=False, date="2026-12-20"),
+    ])
+    attempts = ordered_magnet_attempts(movie, 2)
+    assert [attempt["id"] for attempt in attempts] == ["new", "old"]
+    assert attempts[0]["selected"]
+    plan = plan_storage_attempt(SimpleNamespace(id="task", movie_code="ABC-123", target_locations=["A"]), {}, attempts[0])
+    assert plan.target_paths == ["/Movies/A/ABC-123-UC"]
+
+
+def test_reuse_existing_storage_requires_exact_folder_variant():
+    from backend.app.modules.storage.worker.existing_movie_storage import _compatible_ltx_variant
+    assert _compatible_ltx_variant("ABC-123-UC-CD2.mp4", ["/Movies/A/ABC-123-UC"])
+    assert not _compatible_ltx_variant("ABC-123.mp4", ["/Movies/A/ABC-123-UC"])
+    assert not _compatible_ltx_variant("ABC-123-C.mp4", ["/Movies/A/ABC-123-UC"])
+    assert not _compatible_ltx_variant("ABC-123-UC.mp4", ["/Movies/A/ABC-123-U"])
+
+
+def test_new_best_cannot_reuse_old_or_unidentified_same_variant_files():
+    from types import SimpleNamespace
+    from backend.app.modules.storage.worker.existing_movie_storage import _source_candidates_from_summary
+
+    size = 500 * 1024 * 1024
+    movie = SimpleNamespace(code="NITR-040", storage_summary={"locations": [
+        {"path": "/Movies/A/NITR-040-UC/NITR-040-UC.mp4",
+         "target_folder": "/Movies/A/NITR-040-UC", "file_name": "NITR-040-UC.mp4", "size": size, "magnet_id": "old"},
+        {"path": "/Movies/B/NITR-040-UC/NITR-040-UC.mp4",
+         "target_folder": "/Movies/B/NITR-040-UC", "file_name": "NITR-040-UC.mp4", "size": size},
+        {"path": "/Movies/C/NITR-040-UC/NITR-040-UC.mp4",
+         "target_folder": "/Movies/C/NITR-040-UC", "file_name": "NITR-040-UC.mp4", "size": size, "magnet_id": "new"},
+    ]})
+    context = SimpleNamespace(config={}, provider=SimpleNamespace(find_file=lambda path: SimpleNamespace(size=size)))
+    result = _source_candidates_from_summary(
+        context, movie, ["/Movies/D/NITR-040-UC"], {"id": "new", "require_magnet_identity": True},
+    )
+    assert [row["path"] for row in result] == ["/Movies/C/NITR-040-UC/NITR-040-UC.mp4"]
+
+
+def test_nitr_040_simulated_refresh_updates_selected_and_push_plan(db_session):
+    from types import SimpleNamespace
+    from backend.app.modules.content.movies.magnet_persistence import upsert_magnets
+    from backend.app.modules.storage.worker.attempts import ordered_magnet_attempts
+    from backend.app.modules.storage.worker.target_planning import plan_storage_attempt
+    from shared.database.models.content import Movie
+
+    movie = Movie(code="NITR-040", source_name="NITR-040")
+    db_session.add(movie)
+    db_session.flush()
+    upsert_magnets(db_session, movie.id, {}, [
+        {"magnet": "magnet:?xt=urn:btih:" + "a" * 40, "name": "NITR-040-HD.wmv",
+         "size": 5560.32, "tags": ["高清"], "file_count": 1, "date": "2019-04-02"},
+    ])
+    db_session.commit()
+    db_session.refresh(movie)
+    assert ordered_magnet_attempts(movie, 2)[0]["magnet_url"].endswith("a" * 40)
+
+    # Simulated new entry; this is not a claim about the current live site.
+    new_url = "magnet:?xt=urn:btih:" + "b" * 40
+    upsert_magnets(db_session, movie.id, {}, [
+        {"magnet": new_url, "name": "NITR-040-UC.mp4", "size": 6144,
+         "tags": ["中文字幕"], "file_count": 1, "date": "2026-12-20"},
+    ])
+    db_session.commit()
+    db_session.expire_all()
+    winner = next(magnet for magnet in movie.magnets if magnet.selected)
+    assert winner.magnet_url == new_url
+    attempts = ordered_magnet_attempts(movie, 2)
+    assert attempts[0]["id"] == str(winner.id)
+    assert attempts[0]["magnet_url"] == new_url
+    plan = plan_storage_attempt(SimpleNamespace(id="task", movie_code=movie.code, target_locations=["A"]), {}, attempts[0])
+    assert plan.preview_name == "NITR-040-UC.mp4"
+    assert plan.target_paths == ["/Movies/A/NITR-040-UC"]

@@ -193,3 +193,25 @@ def test_code_subtitle_suffix_before_ltx_marker_without_subtitle_tag():
         assert "中文字幕" in tags
     for name in ("SDDE-777-U.LTX.torrent", "SDDE-777-CD1.LTX.torrent"):
         assert not derive_magnet_tags(name, ["高清"])[1]
+
+
+def test_parse_ed2k_ltx_link_from_copy_button():
+    from scraper.spiders.javdb.javdb_parser import parse_magnets
+
+    link = "ed2k://|file|NITR-040-LTX.mp4|23310991360|0123456789abcdef0123456789abcdef|/"
+    rows = parse_magnets(page(f"""
+      <div id="magnets-content">
+        <div class="item">
+          <div class="magnet-name">
+            <span class="name">NITR-040 4K .mp4 LTX</span>
+            <span class="tag">ED2K</span><span class="tag">高清</span>
+            <span class="meta">21.71GB, 1個文件</span>
+          </div>
+          <button class="copy-to-clipboard" data-clipboard-text="{link}">複製</button>
+          <div class="date"><span class="time">2026-12-19</span></div>
+        </div>
+      </div>
+    """))
+    assert rows[0]["magnet"] == link
+    assert rows[0]["tags"] == ["ED2K", "高清", "LTX破解"]
+    assert rows[0]["file_count"] == 1

@@ -1,6 +1,7 @@
 import re
 from typing import Any
 
+from shared.common.download_links import ed2k_file_hash
 from shared.common.magnet_variants import CODE_VARIANT_PATTERN, LTX_TAG, has_ltx_subtitle, is_ltx
 
 from scraper.core.utils import clean_text, parse_size
@@ -33,13 +34,16 @@ def _all_attr(node, selector: str, attribute: str) -> list[str]:
 
 
 def _first_magnet_url(node, selectors: list[str]) -> str:
+    ed2k_link = ""
     for selector in selectors:
         values = node.css(selector).getall()
         for value in values:
             candidate = str(clean_text(value))
-            if candidate.startswith("magnet:?"):
+            if candidate.lower().startswith("magnet:?"):
                 return candidate
-    return ""
+            if not ed2k_link and ed2k_file_hash(candidate):
+                ed2k_link = candidate
+    return ed2k_link
 
 
 def _parse_field_value(field_name: str, row) -> Any:
@@ -460,6 +464,7 @@ def parse_magnets(page) -> list[dict]:
                 ".magnet-name a::attr(href)",
                 "a::attr(href)",
                 "button.copy-to-clipboard::attr(data-clipboard-text)",
+                "[data-clipboard-text]::attr(data-clipboard-text)",
             ],
         )
 

@@ -83,6 +83,12 @@ def set_movie_storage_status(
         raise ValueError(f"Unsupported storage status: {status}")
     summary = dict(movie.storage_summary or {})
     if locations is not None:
+        previous = {entry.get("path"): entry for entry in (summary.get("locations") or []) if isinstance(entry, dict)}
+        locations = [dict(location) for location in locations]
+        for location in locations:
+            old = previous.get(location.get("path")) or {}
+            if not location.get("magnet_id") and old.get("magnet_id") and location.get("size") and location.get("size") == old.get("size"):
+                location["magnet_id"] = old["magnet_id"]
         summary["locations"] = _dedupe_locations(locations)
     else:
         summary.setdefault("locations", [])

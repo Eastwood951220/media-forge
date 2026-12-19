@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import { SyncOutlined } from '@ant-design/icons'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { Alert, App, Button, Empty, Input, Pagination, Space, Spin, Typography } from 'antd'
 import {
   fetchDailyRecommendations,
   refreshDailyRecommendations,
+  refreshDailyRecommendationMagnets,
   saveAndStoreDailyRecommendations,
   saveDailyRecommendations,
   type DailyRecommendation,
@@ -27,6 +29,7 @@ type BatchAction = 'save' | 'store'
 
 function DailyRecommendationPage() {
   const { message } = App.useApp()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [kind, setKind] = useState<DailyRecommendationKind | undefined>(undefined)
   const [keyword, setKeyword] = useState('')
@@ -106,17 +109,24 @@ function DailyRecommendationPage() {
     }
   }
 
+  const queueMagnetUpdates = async (items: DailyRecommendation[]) => {
+    const run = await refreshDailyRecommendationMagnets(items.map((item) => item.id))
+    await queryClient.invalidateQueries({ queryKey: queryKeys.crawlerRuns.all() })
+    message.success('磁力更新运行记录已创建，完成后再推送')
+    void navigate({ to: '/crawler/runs/$id', params: { id: run.id } })
+  }
+
   const saveOne = async (row: DailyRecommendation) => {
     const updateMagnets = isMagnetUpdateRecommendation(row)
     setCardAction({ id: row.id, action: 'save' })
     try {
-      await saveDailyRecommendations([row.id])
-      message.success(
-        updateMagnets
-          ? `已更新磁链 ${row.code || row.title}`
-          : `已保存 ${row.code || row.title}`,
-      )
-      await invalidate()
+      if (updateMagnets) {
+        await queueMagnetUpdates([row])
+      } else {
+        await saveDailyRecommendations([row.id])
+        message.success(`已保存 ${row.code || row.title}`)
+        await invalidate()
+      }
     } catch {
       // The request layer reports the error.
     } finally {
@@ -150,13 +160,13 @@ function DailyRecommendationPage() {
     const ids = selectedRowIds
     try {
       if (action === 'save') {
-        const result = await saveDailyRecommendations(ids)
-        const allMagnetUpdates = selectedRows.every(isMagnetUpdateRecommendation)
-        message.success(
-          allMagnetUpdates
-            ? `已更新 ${result.movie_ids.length} 条磁链`
-            : `已保存 ${result.movie_ids.length} 条`,
-        )
+        const updateRows = selectedRows.filter(isMagnetUpdateRecommendation)
+        const saveRows = selectedRows.filter((row) => !isMagnetUpdateRecommendation(row))
+        if (saveRows.length) {
+          const result = await saveDailyRecommendations(saveRows.map((row) => row.id))
+          message.success(`已保存 ${result.movie_ids.length} 条`)
+        }
+        if (updateRows.length) await queueMagnetUpdates(updateRows)
       } else {
         const result = await saveAndStoreDailyRecommendations(ids)
         const taskId = result.storage_task?.id

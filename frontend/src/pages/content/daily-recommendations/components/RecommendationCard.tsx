@@ -107,7 +107,7 @@ export function RecommendationCard({
         </div>
 
         <div className={styles.cardActions}>
-          <Tooltip title={updateMagnets ? '从 JavDB 详情更新磁链' : '保存到电影列表'}>
+          <Tooltip title={updateMagnets ? '创建磁力更新运行记录' : '保存到电影列表'}>
             <Button
               size="small"
               autoInsertSpace={false}

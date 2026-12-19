@@ -14,6 +14,7 @@ from backend.app.modules.crawler.runtime.service import get_runtime_state
 from backend.app.modules.crawler.runtime.worker import ensure_crawler_worker_started
 from backend.app.modules.content.movies.magnet_persistence import upsert_magnets
 from shared.database.models.content import Movie
+from shared.common.download_links import is_supported_download_link
 
 MAGNET_REFRESH_TASK_NAME = "磁力更新"
 
@@ -27,7 +28,10 @@ def _owner_task_ids(db: Session, owner_id: uuid.UUID) -> set[uuid.UUID]:
     return set(db.scalars(select(CrawlTask.id).where(CrawlTask.owner_id == owner_id)).all())
 
 
-def create_magnet_refresh_run(db: Session, owner_id: uuid.UUID, movie_ids: list[uuid.UUID]) -> CrawlRun:
+def create_magnet_refresh_run(
+    db: Session, owner_id: uuid.UUID, movie_ids: list[uuid.UUID], *,
+    source_urls: dict[uuid.UUID, str] | None = None,
+) -> CrawlRun:
     if not movie_ids:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="movie_ids 不能为空")
     owner_task_ids = _owner_task_ids(db, owner_id)
@@ -48,16 +52,17 @@ def create_magnet_refresh_run(db: Session, owner_id: uuid.UUID, movie_ids: list[
     db.add(run)
     db.flush()
     for movie in valid_movies:
-        has_source_url = bool(str(movie.source_url or "").strip())
+        source_url = (source_urls or {}).get(movie.id) or movie.source_url or ""
+        has_source_url = bool(str(source_url).strip())
         db.add(CrawlRunDetailTask(
             run_id=run.id,
             task_name=MAGNET_REFRESH_TASK_NAME,
             code=movie.code,
-            source_url=movie.source_url or "",
+            source_url=source_url,
             source_name=movie.source_name or "",
             source_url_name=MAGNET_REFRESH_TASK_NAME,
-            task_url=movie.source_url or "",
-            task_final_url=movie.source_url or "",
+            task_url=source_url,
+            task_final_url=source_url,
             task_url_type="magnet_refresh",
             status="pending_crawl" if has_source_url else "skipped",
             error=None if has_source_url else "missing_source_url",
@@ -91,7 +96,7 @@ def build_magnet_provider(source: str):
 
 
 def _movie_detail_request(movie: Movie, detail: CrawlRunDetailTask) -> MovieDetailRequest:
-    source_url = movie.source_url or detail.source_url or ""
+    source_url = detail.source_url or movie.source_url or ""
     source = normalize_magnet_source(determine_source(source_url))
     return MovieDetailRequest(
         source=source,
@@ -156,14 +161,24 @@ def execute_magnet_refresh_run(db: Session, run: CrawlRun, runtime) -> dict:
                 skipped += 1
                 append_run_log_for_run(db, run, f"磁力更新跳过: {detail.code} 无磁力", "WARNING", source_url=detail.source_url)
                 continue
+            usable_count = sum(
+                is_supported_download_link(item.get("magnet") or item.get("magnet_url"))
+                for item in magnets if isinstance(item, dict)
+            )
+            if not usable_count:
+                detail.status = "skipped"
+                detail.error = "no_usable_magnet_links"
+                skipped += 1
+                append_run_log_for_run(db, run, f"磁力更新跳过: {detail.code} 未提取到可推送链接", "WARNING", source_url=detail.source_url)
+                continue
             upsert_magnets(db, movie.id, {"code": movie.code}, magnets)
             detail.status = "saved"
-            detail.item_data = {**(detail.item_data or {}), "updated_magnets": len(magnets)}
+            detail.item_data = {**(detail.item_data or {}), "updated_magnets": len(magnets), "usable_magnets": usable_count}
             detail.crawled_at = datetime.now()
             detail.saved_at = datetime.now()
             detail.error = None
             saved += 1
-            append_run_log_for_run(db, run, f"磁力更新成功: {movie.code} magnets={len(magnets)}", "INFO", code=movie.code, movie_id=str(movie.id))
+            append_run_log_for_run(db, run, f"磁力更新成功: {movie.code} magnets={len(magnets)} usable={usable_count}", "INFO", code=movie.code, movie_id=str(movie.id))
         except Exception as exc:
             detail.status = "save_failed"
             detail.error = str(exc)[:500]

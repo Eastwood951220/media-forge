@@ -1,4 +1,5 @@
 import { request } from '@/request'
+import type { CrawlRun } from '@/api/crawler/crawlerRun/types'
 import type {
   DailyRecommendationListParams,
   DailyRecommendationListResponse,
@@ -40,4 +41,9 @@ export function saveAndStoreDailyRecommendations(
   ids: string[],
 ): Promise<DailyRecommendationSaveAndStoreResponse> {
   return request.post<DailyRecommendationSaveAndStoreResponse>(`${BASE_URL}/save-and-store`, { ids })
+}
+
+
+export function refreshDailyRecommendationMagnets(ids: string[]): Promise<CrawlRun> {
+  return request.post<CrawlRun>(`${BASE_URL}/magnet-refresh`, { ids })
 }

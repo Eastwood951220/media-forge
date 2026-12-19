@@ -6,15 +6,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   fetchDailyRecommendations,
   refreshDailyRecommendations,
+  refreshDailyRecommendationMagnets,
   saveAndStoreDailyRecommendations,
   saveDailyRecommendations,
 } from '@/api/content/dailyRecommendations'
 import { useImageBlurStore } from '@/stores/useImageBlurStore'
 import DailyRecommendationPage from '../DailyRecommendationPage'
 
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }))
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
+
 vi.mock('@/api/content/dailyRecommendations', () => ({
   fetchDailyRecommendations: vi.fn(),
   refreshDailyRecommendations: vi.fn(),
+  refreshDailyRecommendationMagnets: vi.fn(),
   saveDailyRecommendations: vi.fn(),
   saveAndStoreDailyRecommendations: vi.fn(),
 }))
@@ -71,6 +76,7 @@ describe('DailyRecommendationPage', () => {
     vi.clearAllMocks()
     useImageBlurStore.setState({ enabled: true })
     vi.mocked(fetchDailyRecommendations).mockResolvedValue(listResponse() as never)
+    vi.mocked(refreshDailyRecommendationMagnets).mockResolvedValue({ id: "run-1" } as never)
     vi.mocked(refreshDailyRecommendations).mockResolvedValue({
       count: 3,
       pages_fetched: 2,
@@ -220,7 +226,7 @@ describe('DailyRecommendationPage', () => {
     expect(image.className).toMatch(/blurred/)
   })
 
-  it('shows update magnets for a saved new-type recommendation', async () => {
+  it('queues a crawler magnet refresh for a saved new-type recommendation', async () => {
     const user = userEvent.setup()
     vi.mocked(fetchDailyRecommendations).mockResolvedValue(
       listResponse({
@@ -238,7 +244,29 @@ describe('DailyRecommendationPage', () => {
     await user.click(updateButton)
 
     await waitFor(() => {
-      expect(saveDailyRecommendations).toHaveBeenCalledWith(['rec-1'])
+      expect(refreshDailyRecommendationMagnets).toHaveBeenCalledWith(['rec-1'])
+      expect(saveDailyRecommendations).not.toHaveBeenCalled()
+      expect(navigate).toHaveBeenCalledWith({ to: '/crawler/runs/$id', params: { id: 'run-1' } })
+    })
+  })
+
+  it('queues selected saved new recommendations together instead of synchronously saving them', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchDailyRecommendations).mockResolvedValue({
+      ...listResponse(),
+      rows: [
+        { ...row, saved: true, movie_id: 'movie-1' },
+        { ...row, id: 'rec-2', code: 'ABC-002', saved: true, movie_id: 'movie-2' },
+      ],
+      total: 2, all_total: 2,
+    } as never)
+    renderPage()
+    await user.click(await screen.findByRole('checkbox', { name: '选择 ABC-001' }))
+    await user.click(screen.getByRole('checkbox', { name: '选择 ABC-002' }))
+    await user.click(within(screen.getByRole('group', { name: '批量操作' })).getByRole('button', { name: '保存' }))
+    await waitFor(() => {
+      expect(refreshDailyRecommendationMagnets).toHaveBeenCalledWith(['rec-1', 'rec-2'])
+      expect(saveDailyRecommendations).not.toHaveBeenCalled()
     })
   })
 

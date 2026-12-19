@@ -4,6 +4,8 @@ import hashlib
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from shared.common.download_links import ed2k_file_hash
+
 
 def extract_info_hash(magnet_url: str | None) -> str:
     if not magnet_url:
@@ -17,6 +19,9 @@ def extract_info_hash(magnet_url: str | None) -> str:
 
 
 def build_magnet_dedupe_key(movie_id: str, magnet: dict[str, Any]) -> str:
+    ed2k_hash = ed2k_file_hash(magnet.get("magnet") or magnet.get("magnet_url"))
+    if ed2k_hash:
+        return f"ed2k:{ed2k_hash}"
     info_hash = str(magnet.get("info_hash") or "").strip().lower()
     if not info_hash:
         info_hash = extract_info_hash(magnet.get("magnet") or magnet.get("magnet_url"))

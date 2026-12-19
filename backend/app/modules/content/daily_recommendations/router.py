@@ -6,12 +6,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.dependencies import CurrentUser, get_db, get_storage_task_service
+from backend.app.modules.crawler.runs.schemas import CrawlRunRead
 from backend.app.modules.content.daily_recommendations.schemas import DailyRecommendationSelection
 from backend.app.modules.content.daily_recommendations.service import (
     DAILY_RECOMMENDATION_KINDS,
     RecommendationFetchError,
     RecommendationRefreshInProgress,
     list_daily_recommendations,
+    queue_recommendation_magnet_refresh,
     refresh_daily_recommendations,
     save_and_store_daily_recommendations,
     save_daily_recommendations,
@@ -118,6 +120,19 @@ def save_items(
 ) -> dict:
     return success(data=_save_selection(db, body.ids, current_user.id))
 
+
+
+@router.post("/magnet-refresh", status_code=status.HTTP_201_CREATED)
+def refresh_recommendation_magnets(
+    body: DailyRecommendationSelection, current_user: CurrentUser, db: Session = Depends(get_db),
+) -> dict:
+    try:
+        run = queue_recommendation_magnet_refresh(db, ids=body.ids, user_id=current_user.id)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return success(data=CrawlRunRead.model_validate(run).model_dump(mode="json"))
 
 @router.post("/save-and-store")
 def save_and_store_items(

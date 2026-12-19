@@ -4,6 +4,8 @@ import re
 from datetime import datetime
 from pathlib import PurePosixPath
 
+from backend.app.modules.content.movies.magnet_scoring import magnet_priority
+
 from shared.common.magnet_variants import (
     CODE_VARIANT_PATTERN, LTX_TAG, has_chinese_code_suffix, has_ltx_subtitle, is_ltx,
 )
@@ -20,13 +22,8 @@ def generate_default_alias(now: datetime, sequence: int) -> str:
 
 
 def order_magnet_candidates(magnets: list[dict], max_attempts: int) -> list[dict]:
-    selected = [m for m in magnets if m.get("selected")]
-    selected_first = selected[:1]
-    selected_ids = {m.get("id") for m in selected_first}
-    remaining = [m for m in magnets if m.get("id") not in selected_ids]
-    remaining.sort(key=lambda item: int(item.get("weight") or 0), reverse=True)
-    return [*selected_first, *remaining][:max_attempts]
-
+    # Selection is derived from the stored score, never a stale selected flag.
+    return sorted(magnets, key=magnet_priority, reverse=True)[:max_attempts]
 
 def derive_code_suffix(tags: list[str]) -> str:
     has_chinese = any(keyword in tag for tag in tags for keyword in CHINESE_TAG_KEYWORDS)
@@ -129,10 +126,10 @@ def order_selected_videos_for_rename(videos: list[dict]) -> list[dict]:
 def storage_magnet_tags(magnet: dict, names: list[str] | None = None) -> list[str]:
     tags = list(magnet.get("tags") or [])
     candidates = [magnet.get("name") or "", *(names or [])]
-    if any(has_chinese_code_suffix(name) for name in candidates) and "中文字幕" not in tags:
+    if (magnet.get("has_chinese_sub") or any(has_chinese_code_suffix(name) for name in candidates)) and "中文字幕" not in tags:
         tags.append("中文字幕")
     if any(
-        match.group(1).upper() == "UC"
+        match.group(1).upper() in {"U", "UC"}
         for name in candidates for match in re.finditer(CODE_VARIANT_PATTERN, name, re.I)
     ) and "破解" not in tags:
         tags.append("破解")

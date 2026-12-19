@@ -13,6 +13,7 @@ from backend.app.modules.storage.worker.rename_ops import rename_selected_videos
 from backend.app.modules.storage.worker.results import mark_subtask_skipped_for_move_result
 from backend.app.modules.storage.worker.timeline import classify_scanned_files
 from backend.app.modules.storage.worker.verify_ops import verify_moved_files
+from backend.app.modules.storage.worker.existing_movie_storage import has_verified_attempt_path
 
 
 def run_found_files_pipeline(
@@ -31,9 +32,8 @@ def run_found_files_pipeline(
     folder = code_folder_from_filename(build_video_filename(
         context.subtask.movie_code, f"{context.subtask.movie_code}.mp4", tags, 0, 1
     ))
-    if folder.endswith(("-LTX", "-LTXC", "-C", "-UC")):
-        target_paths = [str(PurePosixPath(path).with_name(folder)) for path in target_paths]
-        context.subtask.target_paths = target_paths
+    target_paths = [str(PurePosixPath(path).with_name(folder)) for path in target_paths]
+    context.subtask.target_paths = target_paths
     sources = [str(PurePosixPath(file["path"]).parent) for file in found_files]
     with storage_resource_locks(storage_path_keys([*sources, *target_paths, download_folder])):
         return _run_found_files_pipeline(context, magnet, found_files, target_paths, download_folder, config)
@@ -103,6 +103,18 @@ def _run_found_files_pipeline(context, magnet, found_files, target_paths, downlo
         return False
 
     context.set_step("move_files")
+    if magnet.get("require_magnet_identity"):
+        for file in renamed_files:
+            if file.get("rename_error"):
+                continue
+            name = file.get("renamed_name") or PurePosixPath(file["path"]).name
+            for target in target_paths:
+                path = str(PurePosixPath(target) / name)
+                existing = context.provider.find_file(path)
+                if existing is not None and not has_verified_attempt_path(
+                    magnet, path, int(getattr(existing, "size", 0) or 0)
+                ):
+                    raise ValueError(f"目标文件已存在，无法确认属于当前最佳磁力，保留原文件及新下载: {path}")
     move_result = move_renamed_videos(context, renamed_files, target_paths)
     moved_files = move_result.moved_files
     skipped_files = move_result.skipped_files
@@ -136,6 +148,10 @@ def _run_found_files_pipeline(context, magnet, found_files, target_paths, downlo
     context.set_step("cleanup_files")
     cleanup_download_folder(context, download_folder, config)
 
+    for file in moved_files:
+        if magnet.get("id"):
+            file["magnet_id"] = magnet["id"]
+    subtask.moved_files = moved_files
     subtask.result = {"status": "success", "files": moved_files}
     context.log("INFO", "磁力任务处理成功", {"magnet_id": magnet.get("id"), "files": moved_files}, step="cleanup_files", event="magnet_success")
     return True

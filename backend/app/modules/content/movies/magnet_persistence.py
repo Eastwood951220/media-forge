@@ -7,9 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from shared.database.models.content import MovieMagnet
+from shared.common.download_links import ed2k_file_hash
 
 from backend.app.modules.content.movies.magnet_identity import build_magnet_dedupe_key, extract_info_hash
-from backend.app.modules.content.movies.magnet_scoring import compute_magnet_weight, has_chinese_sub, parse_size_mb
+from backend.app.modules.content.movies.magnet_scoring import compute_magnet_weight, has_chinese_sub, magnet_priority, parse_size_mb
 
 
 def _to_float(value: Any) -> float | None:
@@ -30,12 +31,19 @@ def normalize_magnet(movie_id: UUID, magnet: dict[str, Any]) -> dict[str, Any] |
         return None
 
     info_hash = str(magnet.get("info_hash") or "").strip().lower()
-    if not info_hash:
+    ed2k_hash = ed2k_file_hash(magnet_url)
+    if ed2k_hash:
+        # An ED2K file hash is not a BitTorrent info hash.
+        info_hash = ""
+    elif not info_hash:
         info_hash = extract_info_hash(magnet_url)
 
     tags = magnet.get("tags")
     if not isinstance(tags, list):
         tags = []
+
+    if ed2k_hash and "ED2K" not in tags:
+        tags = [*tags, "ED2K"]
 
     has_sub = has_chinese_sub(magnet)
     if has_sub and not any("字幕" in str(tag) or "中字" in str(tag) for tag in tags):
@@ -75,6 +83,18 @@ def upsert_magnets(session: Session, movie_id: UUID, movie: dict[str, Any], magn
                 MovieMagnet.dedupe_key == document["dedupe_key"],
             )
         )
+        if existing is None and ed2k_file_hash(document["magnet_url"]):
+            # Earlier JavDB parsing retained ED2K metadata but discarded its
+            # URL. Upgrade that exact placeholder instead of duplicating it.
+            legacy_key = build_magnet_dedupe_key(str(movie_id), {
+                key: value for key, value in document.items()
+                if key not in {"magnet_url", "info_hash"}
+            })
+            existing = session.scalar(select(MovieMagnet).where(
+                MovieMagnet.movie_id == movie_id,
+                MovieMagnet.dedupe_key == legacy_key,
+                MovieMagnet.magnet_url == "",
+            ))
         if existing is None:
             session.add(MovieMagnet(movie_id=movie_id, **document))
         else:
@@ -92,9 +112,9 @@ def auto_select_best_magnet(session: Session, movie_id: UUID) -> None:
     magnets = session.scalars(select(MovieMagnet).where(MovieMagnet.movie_id == movie_id)).all()
     if not magnets:
         return
-    best = max(magnets, key=lambda magnet: magnet.weight or 0)
+    best = max((magnet for magnet in magnets if (magnet.magnet_url or "").strip()), key=magnet_priority, default=None)
     for magnet in magnets:
-        magnet.selected = magnet.id == best.id
+        magnet.selected = best is not None and magnet.id == best.id
     session.flush()
 
 

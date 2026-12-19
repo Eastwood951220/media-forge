@@ -4307,3 +4307,52 @@ def test_ltx_discovered_after_download_replans_target_folder(monkeypatch):
     assert context.subtask.target_paths == observed["target_paths"]
     assert "LTX破解" in observed["tags"]
     assert "中文字幕" in observed["tags"]
+
+
+def test_new_best_magnet_submits_instead_of_copying_unverified_old_storage(monkeypatch):
+    from types import SimpleNamespace
+    from backend.app.modules.storage.worker.steps import execute_current_magnet_attempt
+
+    old_path = "/Movies/A/NITR-040-UC/NITR-040-UC.mp4"
+    calls = []
+    size = 500 * 1024 * 1024
+    movie = SimpleNamespace(code="NITR-040", storage_summary={"locations": [
+        {"path": old_path, "target_folder": "/Movies/A/NITR-040-UC",
+         "file_name": "NITR-040-UC.mp4", "size": size, "magnet_id": "old"}
+    ]})
+    subtask = SimpleNamespace(id="task", movie_code=movie.code, target_locations=["B"])
+    def record_download(context, magnet, download_folder, download_root):
+        calls.append((magnet["magnet_url"], download_folder))
+        return None
+
+    def reject_copy(*_args):
+        raise AssertionError("不应复制旧磁力文件")
+
+    monkeypatch.setattr("backend.app.modules.storage.worker.steps.run_download_flow", record_download)
+    context = SimpleNamespace(subtask=subtask, config={}, provider=SimpleNamespace(
+        find_file=lambda path: SimpleNamespace(size=size), copy_file=reject_copy),
+        log=lambda *args, **kwargs: None, set_step=lambda step: None)
+    magnet = {"id": "new", "magnet_url": "magnet:new", "name": "NITR-040-UC.mp4",
+              "tags": ["中文字幕"], "require_magnet_identity": True}
+    assert not execute_current_magnet_attempt(context, magnet, movie=movie)
+    assert calls == [("magnet:new", "/Downloads/storage_task/attempt_01_new")]
+    assert subtask.target_paths == ["/Movies/B/NITR-040-UC"]
+
+
+def test_ed2k_download_link_is_submitted_unchanged(monkeypatch):
+    from types import SimpleNamespace
+    from backend.app.modules.storage.worker.download_flow import run_download_flow
+
+    link = "ed2k://|file|NITR-040-LTX.mp4|23310991360|0123456789abcdef0123456789abcdef|/"
+    calls = []
+    provider = SimpleNamespace(
+        ensure_directory=lambda path: None,
+        submit_offline_download=lambda url, folder: calls.append((url, folder)) or SimpleNamespace(result_paths=[]),
+    )
+    context = SimpleNamespace(provider=provider, subtask=SimpleNamespace(movie_code="NITR-040"),
+                              config={"download_initial_wait_seconds": 0},
+                              log=lambda *args, **kwargs: None, set_step=lambda step: None)
+    monkeypatch.setattr("backend.app.modules.storage.worker.download_flow.poll_downloaded_video_files", lambda *args, **kwargs: [])
+    result = run_download_flow(context, {"id": "ed2k", "magnet_url": link}, "/Downloads/storage_test/attempt_01_ed2k", "/Downloads")
+    assert result is not None
+    assert calls == [(link, "/Downloads/storage_test/attempt_01_ed2k")]

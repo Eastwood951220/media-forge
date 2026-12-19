@@ -43,3 +43,16 @@ def compute_magnet_weight(magnet: dict[str, Any]) -> int:
         file_penalty = 5000
 
     return int(is_large_sub * 100000 + has_sub * 10000 + min(size_mb, 50000) + file_penalty)
+
+
+def magnet_priority(magnet: Any) -> tuple[int, str, float, str]:
+    """Use the same deterministic ranking for persistence and storage execution."""
+    def field(name: str, default: Any = None) -> Any:
+        return magnet.get(name, default) if isinstance(magnet, dict) else getattr(magnet, name, default)
+
+    return (
+        int(field("weight") or 0),
+        str(field("date") or ""),
+        float(field("size_mb") or 0),
+        str(field("id") or ""),
+    )

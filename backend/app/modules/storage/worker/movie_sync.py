@@ -28,6 +28,22 @@ def sync_movie_storage_after_subtask(db: Session, context) -> None:
             sub_task_id=str(context.subtask.id),
             storage_mode=context.subtask.storage_mode,
         )
+        # Record provenance only for paths verified by the actual attempt.
+        verified = {}
+        for item in context.subtask.moved_files or []:
+            if not item.get("magnet_id") or not item.get("size"):
+                continue
+            for path in [item.get("moved_path"), *(item.get("copied_paths") or [])]:
+                if path:
+                    verified[path] = (item["magnet_id"], int(item["size"]))
+        summary = dict(movie.storage_summary or {})
+        locations = [dict(location) for location in summary.get("locations", [])]
+        for location in locations:
+            identity = verified.get(location.get("path"))
+            if identity and int(location.get("size") or 0) == identity[1]:
+                location["magnet_id"] = identity[0]
+        summary["locations"] = locations
+        movie.storage_summary = summary
     elif context.subtask.status in {"failed", "skipped"}:
         set_movie_storage_status(
             movie,

@@ -81,6 +81,10 @@ def _recover_failed_attempts(context, failed_attempts: list[dict], config: dict)
             },
             step="waiting_download",
         )
+        context.subtask.current_magnet_id = magnet.get("id")
+        context.subtask.current_magnet_url = magnet.get("magnet_url", "")
+        context.subtask.download_path = download_folder
+        context.subtask.target_paths = attempt["target_paths"]
         success = run_found_files_pipeline(
             context,
             magnet,
@@ -123,7 +127,7 @@ def execute_current_magnet_attempt(context, magnet: dict, movie=None, movie_tags
 
     if movie is not None:
         try:
-            copied_files = copy_from_existing_movie_storage(context, movie, target_paths)
+            copied_files = copy_from_existing_movie_storage(context, movie, target_paths, magnet=magnet)
         except Exception as exc:
             context.log(
                 "WARNING",

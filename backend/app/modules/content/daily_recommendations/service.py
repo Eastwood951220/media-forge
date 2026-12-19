@@ -30,6 +30,7 @@ from scraper.pipelines.movie_pipeline import MoviePipeline
 from scraper.spiders.javdb.javdb_parser import parse_detail_page
 from scraper.spiders.javdb.javdb_spider import JavdbSpider
 from shared.database.models.content import Movie
+from shared.common.download_links import is_supported_download_link
 
 logger = logging.getLogger(__name__)
 
@@ -607,6 +608,21 @@ def _load_rows_in_order(
     return [by_id[row_id] for row_id in unique_ids]
 
 
+
+def queue_recommendation_magnet_refresh(db: Session, *, ids: list[uuid.UUID], user_id: uuid.UUID):
+    """Retain JavDB recommendation source while using the normal crawler queue."""
+    from backend.app.modules.content.movies.magnet_refresh import create_magnet_refresh_run
+
+    rows = _load_rows_in_order(db, ids)
+    source_urls: dict[uuid.UUID, str] = {}
+    for row in rows:
+        if row.movie_id is None or not any(
+            label in _MAGNET_UPDATE_LABELS for label in (row.labels or _labels_for_day(row, local_today()))
+        ):
+            raise ValueError("仅已保存的新种推荐支持更新磁力")
+        source_urls.setdefault(row.movie_id, row.source_url)
+    return create_magnet_refresh_run(db, user_id, list(source_urls), source_urls=source_urls)
+
 def save_daily_recommendations(
     db: Session,
     *,
@@ -642,6 +658,11 @@ def save_daily_recommendations(
                 cleaned = MoviePipeline().process_item(_build_movie_document(row, detail))
                 if not cleaned:
                     raise RecommendationFetchError("获取 JavDB 详情失败: 详情解析结果为空")
+                if should_update_magnets and not any(
+                    is_supported_download_link(item.get("magnet") or item.get("magnet_url"))
+                    for item in (cleaned.get("magnets") or []) if isinstance(item, dict)
+                ):
+                    raise RecommendationFetchError("磁力更新未提取到可推送链接，已保留旧数据，未创建推送任务")
                 matched = match_tasks_for_movie(matchable_tasks, cleaned)
                 if matched:
                     task_ids = [task.id for task in matched]

@@ -11,6 +11,7 @@ from backend.app.modules.storage.worker.target_files import (
     find_existing_target_files,
 )
 from backend.app.modules.storage.worker.verify_ops import verify_moved_files
+from backend.app.modules.storage.worker.existing_movie_storage import has_verified_attempt_path
 
 
 def handle_existing_target_fallback(
@@ -44,6 +45,11 @@ def _handle_existing_target_fallback(context, magnet, preview_name, target_paths
         },
         step="waiting_download",
     )
+    if magnet.get("require_magnet_identity") and any(
+        not has_verified_attempt_path(magnet, item["path"], item["size"])
+        for item in existing_result.existing_files
+    ):
+        raise ValueError("目标存在无法确认属于当前磁力的文件，保留原文件，不降级为旧磁力")
     if existing_result.all_targets_exist:
         mark_subtask_skipped_for_existing_targets(context, existing_result, preview_name)
         context.set_step("cleanup_files")
@@ -60,6 +66,9 @@ def _handle_existing_target_fallback(context, magnet, preview_name, target_paths
             return False
         context.set_step("cleanup_files")
         cleanup_download_folder(context, download_folder, config)
+        if magnet.get("require_magnet_identity"):
+            for copied in copied_files:
+                copied["magnet_id"] = magnet.get("id")
         mark_subtask_success_from_existing_targets(context, copied_files, existing_result, magnet)
         return True
     return None

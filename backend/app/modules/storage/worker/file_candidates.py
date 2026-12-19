@@ -44,8 +44,17 @@ def rejection_reason(file_dict: dict, *, config: dict, movie_code: str, search_s
         return "movie_code_mismatch"
     if search_scope in {"task_download_folder", "recovery_task_download_folder"} and not path_is_under(file_dict["path"], task_download_folder):
         return "outside_task_download_folder"
-    if search_scope == "recovery_download_root" and not path_is_under(file_dict["path"], storage_task_root_from_attempt(task_download_folder)):
-        return "outside_storage_task_folder"
+    if search_scope == "recovery_download_root":
+        attempt_root = storage_task_root_from_attempt(task_download_folder)
+        if not path_is_under(file_dict["path"], attempt_root):
+            return "outside_storage_task_folder"
+        current_attempt = PurePosixPath(task_download_folder).name
+        if current_attempt.startswith("attempt_"):
+            relative = PurePosixPath(posixpath.normpath(file_dict["path"])).relative_to(PurePosixPath(attempt_root))
+            candidate_attempt = relative.parts[0] if relative.parts else ""
+            # A retry can change the rank/index, but must never consume a sibling magnet's file.
+            if not candidate_attempt.startswith("attempt_") or candidate_attempt.split("_", 2)[-1] != current_attempt.split("_", 2)[-1]:
+                return "outside_magnet_attempt"
     own_root = storage_task_root_from_attempt(task_download_folder)
     if any(part.startswith("storage_") for part in PurePosixPath(file_dict["path"]).parts):
         if not path_is_under(file_dict["path"], own_root):
