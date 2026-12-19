@@ -4,6 +4,8 @@ import re
 from datetime import datetime
 from pathlib import PurePosixPath
 
+from shared.common.magnet_variants import LTX_TAG, has_ltx_subtitle, is_ltx
+
 CHINESE_TAG_KEYWORDS = ("字幕", "中文字幕", "中字", "中文")
 UNCENSORED_TAG_KEYWORDS = ("破解", "无码", "无码破解")
 
@@ -27,6 +29,8 @@ def order_magnet_candidates(magnets: list[dict], max_attempts: int) -> list[dict
 def derive_code_suffix(tags: list[str]) -> str:
     has_chinese = any(keyword in tag for tag in tags for keyword in CHINESE_TAG_KEYWORDS)
     has_uncensored = any(keyword in tag for tag in tags for keyword in UNCENSORED_TAG_KEYWORDS)
+    if is_ltx(tags=tags):
+        return "-LTXC" if has_chinese or has_ltx_subtitle(tags=tags) else "-LTX"
     if has_chinese and has_uncensored:
         return "-UC"
     if has_chinese:
@@ -120,9 +124,26 @@ def order_selected_videos_for_rename(videos: list[dict]) -> list[dict]:
     )
 
 
+def storage_magnet_tags(magnet: dict, names: list[str] | None = None) -> list[str]:
+    tags = list(magnet.get("tags") or [])
+    candidates = [magnet.get("name") or "", *(names or [])]
+    if is_ltx(tags=tags) or any(is_ltx(name) for name in candidates):
+        if LTX_TAG not in tags:
+            tags.append(LTX_TAG)
+        if magnet.get("has_chinese_sub") or any(
+            has_ltx_subtitle(name) or re.search(r"-(?:UC|C)(?:[.\s_-]|$)", name, re.I)
+            or any(keyword in name for keyword in CHINESE_TAG_KEYWORDS)
+            for name in candidates
+        ):
+            if "中文字幕" not in tags:
+                tags.append("中文字幕")
+    return tags
+
+
 def build_video_filename(movie_code: str, original_name: str, tags: list[str], index: int, total: int) -> str:
     ext = PurePosixPath(original_name).suffix
-    base = f"{movie_code.upper()}{derive_code_suffix(tags)}"
+    suffix = derive_code_suffix(storage_magnet_tags({"tags": tags}, [original_name]))
+    base = f"{movie_code.upper()}{suffix}"
     if total <= 1:
         return f"{base}{ext}"
     return f"{base}-CD{index + 1}{ext}"

@@ -9,7 +9,7 @@ from backend.app.models.crawl_task import CrawlTask
 from backend.app.modules.storage.tasks.policies import insert_vr_directory, is_vr_movie_tags
 from shared.database.models.content import Movie
 
-KNOWN_STORAGE_SUFFIXES = ("", "-C", "-U", "-UC")
+KNOWN_STORAGE_SUFFIXES = ("", "-C", "-U", "-UC", "-LTX", "-LTXC")
 
 
 def build_movie_storage_target_folders(db: Session, movie: Movie, config: dict) -> list[dict]:

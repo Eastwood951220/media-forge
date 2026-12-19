@@ -8,6 +8,7 @@ from backend.app.modules.storage.tasks.policies import (
     code_folder_from_filename,
     insert_vr_directory,
     is_vr_movie_tags,
+    storage_magnet_tags,
 )
 
 
@@ -29,7 +30,7 @@ def _safe_attempt_folder_suffix(magnet: dict) -> str:
 
 
 def plan_storage_attempt(subtask, config: dict, magnet: dict, movie_tags: list[str] | None = None) -> StorageAttemptPlan:
-    tags = list(magnet.get("tags") or [])
+    tags = storage_magnet_tags(magnet)
     download_root = config.get("download_root_folder", "/Downloads")
     download_folder = f"{download_root}/storage_{subtask.id}/{_safe_attempt_folder_suffix(magnet)}"
     preview_name = build_video_filename(subtask.movie_code, f"{subtask.movie_code}.mp4", tags, 0, 1)

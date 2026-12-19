@@ -145,6 +145,18 @@ def build_movie_list_statement(
     if filters.scraping_status:
         conditions.append(Movie.scraping_status == filters.scraping_status)
     if filters.magnet_type and dialect_name == "postgresql":
+        ltx_match = or_(
+            MovieMagnet.name.ilike("%ltx%"),
+            func.array_to_string(MovieMagnet.tags, ",").ilike("%ltx%"),
+        )
+        if filters.magnet_type == "ltx":
+            conditions.append(
+                select(MovieMagnet.id).where(
+                    MovieMagnet.movie_id == Movie.id,
+                    func.btrim(MovieMagnet.magnet_url) != "",
+                    ltx_match,
+                ).exists()
+            )
         if filters.magnet_type in ("chinese_sub", "both"):
             conditions.append(
                 select(MovieMagnet.id).where(
@@ -158,9 +170,9 @@ def build_movie_list_statement(
                 select(MovieMagnet.id).where(
                     MovieMagnet.movie_id == Movie.id,
                     func.btrim(MovieMagnet.magnet_url) != "",
-                    MovieMagnet.tags.op("&&")(
+                    or_(ltx_match, MovieMagnet.tags.op("&&")(
                         postgresql.array([cast(tag, Text) for tag in CRACKED_MAGNET_TAGS]),
-                    ),
+                    )),
                 ).exists()
             )
     if filters.jellyfin_watch_status:

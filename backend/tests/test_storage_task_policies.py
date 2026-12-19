@@ -120,3 +120,36 @@ def test_infer_disc_number_preserves_explicit_markers_and_bare_part_tokens() -> 
     assert infer_disc_number("XXX disc 4.mp4", 0) == 4
     assert infer_disc_number("XXX_B.mp4", 0) == 2
     assert infer_disc_number("4k2.com@vrkm01668_10_12000.mp4", 0) == 10
+
+
+def test_ltx_storage_names_prefer_ltx_suffix_and_preserve_disc_number():
+    from backend.app.modules.storage.tasks.policies import storage_magnet_tags
+
+    for name, tags, has_sub, expected in (
+        ("[ltx] ABC-123", [], False, "ABC-123-LTX"),
+        ("ABC-123-UC.LTX.torrent", ["破解"], False, "ABC-123-LTXC"),
+        ("ABC-123", ["LTX破解"], True, "ABC-123-LTXC"),
+        ("ABC-123-LTXC", [], False, "ABC-123-LTXC"),
+    ):
+        enriched = storage_magnet_tags({"name": name, "tags": tags, "has_chinese_sub": has_sub})
+        filename = build_video_filename("abc-123", "video.mp4", enriched, 0, 2)
+        assert filename == expected + "-CD1.mp4"
+        assert code_folder_from_filename(filename) == expected
+    assert build_video_filename("abc-123", "ABC-123.ltx.mp4", [], 0, 1) == "ABC-123-LTX.mp4"
+
+
+def test_ltx_storage_target_and_index_recognize_variant():
+    from types import SimpleNamespace
+    from backend.app.modules.storage.worker.target_planning import plan_storage_attempt
+    from backend.app.modules.storage.index.refresh import _base_code_from_folder
+    from backend.app.modules.storage.worker.existing_movie_storage import _compatible_ltx_variant
+
+    task = SimpleNamespace(id="1", movie_code="ABC-123", target_locations=["A"])
+    plan = plan_storage_attempt(task, {}, {"name": "[LTX] ABC-123", "has_chinese_sub": True})
+    assert plan.preview_name == "ABC-123-LTXC.mp4"
+    assert plan.target_paths == ["/Movies/A/ABC-123-LTXC"]
+    assert _base_code_from_folder("ABC-123-LTXC") == "ABC-123"
+    assert _base_code_from_folder("ABC-123-LTX") == "ABC-123"
+    assert _compatible_ltx_variant("ABC-123-LTXC-CD1.mp4", plan.target_paths)
+    assert not _compatible_ltx_variant("ABC-123-LTX.mp4", plan.target_paths)
+    assert not _compatible_ltx_variant("ABC-123-UC.mp4", plan.target_paths)

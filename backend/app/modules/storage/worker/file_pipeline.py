@@ -3,7 +3,9 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from backend.app.modules.storage.worker.concurrency import storage_path_keys, storage_resource_locks
 
-from backend.app.modules.storage.tasks.policies import dedupe_quality_variants
+from backend.app.modules.storage.tasks.policies import (
+    code_folder_from_filename, build_video_filename, dedupe_quality_variants, storage_magnet_tags,
+)
 from backend.app.modules.storage.worker.cleanup_ops import cleanup_download_folder
 from backend.app.modules.storage.worker.file_ops import scan_found_files
 from backend.app.modules.storage.worker.move_ops import move_renamed_videos
@@ -21,6 +23,17 @@ def run_found_files_pipeline(
     download_folder: str,
     config: dict,
 ) -> bool:
+    # The provider can reveal LTX only after downloading, even for an unmarked magnet.
+    classified = classify_scanned_files(scan_found_files(found_files), config)
+    selected, _ = dedupe_quality_variants(classified.selected_videos)
+    tags = storage_magnet_tags(magnet, [video["name"] for video in selected])
+    magnet = {**magnet, "tags": tags}
+    folder = code_folder_from_filename(build_video_filename(
+        context.subtask.movie_code, f"{context.subtask.movie_code}.mp4", tags, 0, 1
+    ))
+    if folder.endswith(("-LTX", "-LTXC")):
+        target_paths = [str(PurePosixPath(path).with_name(folder)) for path in target_paths]
+        context.subtask.target_paths = target_paths
     sources = [str(PurePosixPath(file["path"]).parent) for file in found_files]
     with storage_resource_locks(storage_path_keys([*sources, *target_paths, download_folder])):
         return _run_found_files_pipeline(context, magnet, found_files, target_paths, download_folder, config)

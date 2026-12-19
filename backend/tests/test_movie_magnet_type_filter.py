@@ -52,3 +52,37 @@ def test_movie_list_filters_magnets_by_sub_cracked_and_both(client, db_session, 
 def test_movie_list_rejects_unknown_magnet_type(client, auth_headers) -> None:
     response = client.get("/api/content/movies?magnet_type=unknown", headers=auth_headers)
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def test_ltx_filter_accepts_legacy_names_and_magnet_tags_not_movie_tags(client, db_session, auth_headers):
+    variants = [
+        ("NAME", "[ltx] Example", [], "link"),
+        ("TAG", "Example", ["LTX破解"], "link"),
+        ("CATEGORY_ONLY", "Example", [], "link"),
+        ("NO_URL", "[LTX] Example", [], " "),
+    ]
+    for code, name, tags, url in variants:
+        movie = Movie(code=code, source_url=f"https://example.test/{code}", tags=["LTX破解"])
+        db_session.add(movie)
+        db_session.flush()
+        db_session.add(MovieMagnet(movie_id=movie.id, dedupe_key=code, name=name, tags=tags, magnet_url=url))
+    db_session.commit()
+    response = client.get("/api/content/movies?magnet_type=ltx", headers=auth_headers)
+    assert response.status_code == HTTPStatus.OK
+    assert {row["code"] for row in response.json()["rows"]} == {"NAME", "TAG"}
+
+
+def test_ltx_filter_postgresql_statement_matches_magnet_metadata():
+    from sqlalchemy.dialects import postgresql
+    from backend.app.modules.content.movies.filters import MovieListFilters
+    from backend.app.modules.content.movies.sql_builder import build_movie_list_statement
+
+    statement = build_movie_list_statement(
+        MovieListFilters(magnet_type="ltx"), sort_by="code", sort_order=1, dialect_name="postgresql"
+    )
+    compiled = statement.compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+    assert "movie_magnets.name ILIKE" in sql
+    assert "array_to_string(movie_magnets.tags" in sql
+    assert "btrim(movie_magnets.magnet_url)" in sql
+    assert "%ltx%" in compiled.params.values()

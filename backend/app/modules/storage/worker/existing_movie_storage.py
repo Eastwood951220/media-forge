@@ -8,6 +8,8 @@ from backend.app.modules.content.movies.storage_locations import build_movie_sto
 from backend.app.modules.content.movies.storage_scan import scan_movie_storage_locations
 from backend.app.modules.content.movies.storage_scan import is_matching_video
 from backend.app.modules.storage.worker.target_files import ensure_directory_chain
+from backend.app.modules.storage.tasks.policies import code_folder_from_filename
+from shared.common.magnet_variants import is_ltx
 
 
 def _target_file_path(target_folder: str, file_name: str) -> str:
@@ -35,6 +37,20 @@ def _location_to_item(location: dict) -> dict:
     }
 
 
+def _compatible_ltx_variant(name: str, target_paths: list[str]) -> bool:
+    source_folder = code_folder_from_filename(name).upper()
+    source_variant = next((suffix for suffix in ("-LTXC", "-LTX") if source_folder.endswith(suffix)), "")
+    # A noncanonical LTX filename cannot be copied unchanged into either variant.
+    if is_ltx(name) and not source_variant:
+        return False
+    for path in target_paths:
+        target_folder = PurePosixPath(path).name.upper()
+        target_variant = next((suffix for suffix in ("-LTXC", "-LTX") if target_folder.endswith(suffix)), "")
+        if source_variant != target_variant:
+            return False
+    return True
+
+
 def _source_candidates_from_summary(context, movie, target_paths: list[str]) -> list[dict]:
     normalized_targets = {_normalize_path(path) for path in target_paths}
     candidates: list[dict] = []
@@ -45,7 +61,7 @@ def _source_candidates_from_summary(context, movie, target_paths: list[str]) -> 
         item = _location_to_item(location)
         if not item["path"]:
             continue
-        if not is_matching_video(movie, item, context.config):
+        if not is_matching_video(movie, item, context.config) or not _compatible_ltx_variant(item["name"], target_paths):
             continue
         try:
             found = context.provider.find_file(item["path"])
@@ -98,7 +114,7 @@ def _source_candidates_from_scan(context, movie, target_paths: list[str]) -> lis
         if not target_folder or target_folder in normalized_targets:
             continue
         item = _location_to_item(location)
-        if not item["path"] or not is_matching_video(movie, item, context.config):
+        if not item["path"] or not is_matching_video(movie, item, context.config) or not _compatible_ltx_variant(item["name"], target_paths):
             continue
         candidates.append({
             "path": item["path"],

@@ -6,7 +6,7 @@ export interface SchedulePostprocessConfig {
   min_rating: number | null
   max_actors: number | null
   require_chinese_sub: boolean
-  magnet_type: 'chinese_sub' | 'cracked' | 'both' | null
+  magnet_type: 'chinese_sub' | 'cracked' | 'both' | 'ltx' | null
   flow: 'storage' | 'strm' | 'scrape'
 }
 

@@ -5,7 +5,7 @@ from typing import Literal
 
 VALID_FILTER_TYPES = {"actor", "tag", "director", "maker", "series"}
 CRACKED_MAGNET_TAGS = ("破解", "无码", "无码破解")
-MagnetType = Literal["chinese_sub", "cracked", "both"]
+MagnetType = Literal["chinese_sub", "cracked", "both", "ltx"]
 
 
 @dataclass(frozen=True)

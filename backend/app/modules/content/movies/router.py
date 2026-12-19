@@ -87,7 +87,7 @@ def list_movies(
     created_at_from: str | None = Query(default=None),
     created_at_to: str | None = Query(default=None),
     storage_status: str | None = Query(default=None),
-    magnet_type: Literal["chinese_sub", "cracked", "both"] | None = Query(default=None),
+    magnet_type: Literal["chinese_sub", "cracked", "both", "ltx"] | None = Query(default=None),
     scraping_status: str | None = Query(default=None),
     jellyfin_watch_status: str | None = Query(default=None),
     jellyfin_last_played_from: str | None = Query(default=None),

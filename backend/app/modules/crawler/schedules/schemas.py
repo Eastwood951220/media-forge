@@ -15,7 +15,7 @@ class PostprocessConfig(BaseModel):
     min_rating: float | None = Field(default=None, ge=0, le=5)
     max_actors: int | None = Field(default=None, ge=0)
     require_chinese_sub: bool = False
-    magnet_type: Literal["chinese_sub", "cracked", "both"] | None = None
+    magnet_type: Literal["chinese_sub", "cracked", "both", "ltx"] | None = None
     flow: Literal["storage", "strm", "scrape"] = "scrape"
 
 

@@ -52,7 +52,7 @@ export interface MovieQueryParams {
   created_at_from?: string
   created_at_to?: string
   storage_status?: string
-  magnet_type?: 'chinese_sub' | 'cracked' | 'both'
+  magnet_type?: 'chinese_sub' | 'cracked' | 'both' | 'ltx'
   scraping_status?: string
   jellyfin_watch_status?: string
   jellyfin_last_played_from?: string

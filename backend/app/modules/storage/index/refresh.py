@@ -121,7 +121,7 @@ class StorageIndexRefreshService:
 
 def _base_code_from_folder(folder_name: str) -> str:
     upper = folder_name.upper()
-    for suffix in ("-UC", "-C", "-U"):
+    for suffix in ("-LTXC", "-LTX", "-UC", "-C", "-U"):
         if upper.endswith(suffix):
             return upper[: -len(suffix)]
     return upper

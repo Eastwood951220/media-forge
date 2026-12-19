@@ -219,7 +219,7 @@ export default function ScheduleFormDrawer({
             <Form.Item name={['postprocess_config', 'magnet_type']} label="磁链类型">
               <Select allowClear placeholder="不限" options={[
                 { value: 'chinese_sub', label: '中文字幕' }, { value: 'cracked', label: '破解' },
-                { value: 'both', label: '同时有字幕和破解磁链' },
+                { value: 'both', label: '同时有字幕和破解磁链' }, { value: 'ltx', label: 'LTX破解' },
               ]} />
             </Form.Item>
             <Form.Item name={['postprocess_config', 'flow']} label="后续流程">

@@ -146,3 +146,35 @@ def test_parse_detail_page_keeps_only_actor_female_links() -> None:
     )
 
     assert parsed["actors"] == ["優梨まいな", "宇野ゆかり", "花城れん"]
+
+
+def test_ltx_magnet_names_and_tags_are_recognized():
+    from scraper.spiders.javdb.javdb_parser import derive_magnet_tags
+
+    for name in ("ABC-123.LTX模型破解.torrent", "+++ [ltx] ABC-123"):
+        tags, sub = derive_magnet_tags(name, [])
+        assert "LTX破解" in tags
+        assert not sub
+    for name, tags in (("ABC-123-LTXC.mp4", []), ("ABC-123-UC.LTX.torrent", []),
+                       ("[LTX] ABC-123", ["字幕"])):
+        actual, sub = derive_magnet_tags(name, tags)
+        assert "LTX破解" in actual
+        assert sub
+    assert "LTX破解" in derive_magnet_tags("ABC-123", ["LTX破解"])[0]
+    assert "LTX破解" not in derive_magnet_tags("ABC-123-C.torrent", [])[0]
+
+
+def test_detail_category_does_not_mark_ordinary_magnets_as_ltx():
+    parsed = parse_detail_page(page("""
+      <div class="video-detail"><h2 class="title"><strong>ABC-123</strong><strong class="current-title">Example</strong></h2></div>
+      <nav class="movie-panel-info"><div class="panel-block">
+        <strong>类别:</strong><span class="value"><a href="/tags?c7=390">LTX破解</a></span>
+      </div></nav>
+      <div id="magnets-content">
+        <div class="item"><div class="magnet-name"><a href="magnet:?xt=urn:btih:1"><span class="name">ABC-123-C.torrent</span></a></div></div>
+        <div class="item"><div class="magnet-name"><a href="magnet:?xt=urn:btih:2"><span class="name">[LTX] ABC-123</span></a></div></div>
+      </div>
+    """))
+    assert parsed["tags"] == ["LTX破解"]
+    assert "LTX破解" not in parsed["magnets"][0]["tags"]
+    assert "LTX破解" in parsed["magnets"][1]["tags"]

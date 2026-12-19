@@ -52,7 +52,7 @@ class MoviePipeline(BasePipeline):
                     existing = m.get("tags") if isinstance(m.get("tags"), list) else []
                     tags, has_sub = derive_magnet_tags(name, existing)
                     m["tags"] = tags
-                    m["has_chinese_sub"] = has_sub
+                    m["has_chinese_sub"] = bool(m.get("has_chinese_sub") or has_sub)
                     enriched_magnets.append(m)
                 else:
                     enriched_magnets.append(magnet)

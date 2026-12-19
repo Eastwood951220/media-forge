@@ -19,6 +19,7 @@ export const MOVIE_STORAGE_STATUS_OPTIONS: SelectOption[] = [
 export const MOVIE_MAGNET_TYPE_OPTIONS: SelectOption[] = [
     {value: "chinese_sub", label: "有中字磁力"},
     {value: "cracked", label: "有破解磁力"},
+    {value: "ltx", label: "LTX破解"},
     {value: "both", label: "两者都有"},
 ];
 

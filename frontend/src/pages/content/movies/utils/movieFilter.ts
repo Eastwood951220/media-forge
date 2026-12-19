@@ -20,7 +20,7 @@ export interface MovieFilterState {
     selectedSeries: string[];
     selectedSeriesNot: string[];
     storageStatus?: string;
-    magnetType?: 'chinese_sub' | 'cracked' | 'both';
+    magnetType?: 'chinese_sub' | 'cracked' | 'both' | 'ltx';
     scrapingStatus?: string;
     jellyfinWatchStatus?: string;
     releaseDateFrom: Dayjs | null;
@@ -53,7 +53,7 @@ export interface MovieFilterParams {
     created_at_from?: string;
     created_at_to?: string;
     storage_status?: string;
-    magnet_type?: 'chinese_sub' | 'cracked' | 'both';
+    magnet_type?: 'chinese_sub' | 'cracked' | 'both' | 'ltx';
     scraping_status?: string;
     jellyfin_watch_status?: string;
     jellyfin_last_played_from?: string;
@@ -145,7 +145,7 @@ export function buildMovieFilterDefaultState(config: MovieFilterConfig | undefin
                 defaults.storageStatus = typeof defaultValue === "string" ? defaultValue : undefined;
                 break;
             case "magnetType":
-                if (defaultValue === "chinese_sub" || defaultValue === "cracked" || defaultValue === "both") {
+                if (defaultValue === "chinese_sub" || defaultValue === "cracked" || defaultValue === "both" || defaultValue === "ltx") {
                     defaults.magnetType = defaultValue;
                 }
                 break;

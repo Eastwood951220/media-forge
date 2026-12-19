@@ -1,6 +1,8 @@
 import re
 from typing import Any
 
+from shared.common.magnet_variants import LTX_TAG, has_ltx_subtitle, is_ltx
+
 from scraper.core.utils import clean_text, parse_size
 from scraper.spiders.javdb.javdb_constants import (
     FIELD_MAPPING,
@@ -115,12 +117,17 @@ def derive_magnet_tags(
 
     Returns (enriched_tags, has_chinese_sub).
     """
-    if not name:
-        has_sub = any("字幕" in t or "中字" in t for t in existing_tags)
-        return list(existing_tags), has_sub
-
+    name = name or ""
     tags = list(existing_tags)
     has_chinese_sub = any("字幕" in t or "中字" in t for t in tags)
+
+    if is_ltx(name, tags):
+        if LTX_TAG not in tags:
+            tags.append(LTX_TAG)
+        if has_ltx_subtitle(name, tags) or any(word in name for word in ("字幕", "中字")):
+            if "中文字幕" not in tags:
+                tags.append("中文字幕")
+            has_chinese_sub = True
 
     # Keyword-based: name contains uncensored keywords
     for keyword in UNCENSORED_KEYWORDS:

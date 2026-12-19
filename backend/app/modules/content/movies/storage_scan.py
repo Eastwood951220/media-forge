@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
 
 from shared.database.models.content import Movie
 
-KNOWN_STORAGE_SUFFIXES = ("", "-C", "-U", "-UC")
+KNOWN_STORAGE_SUFFIXES = ("", "-C", "-U", "-UC", "-LTX", "-LTXC")
 
 
 def remote_entry_to_dict(entry, target_folder: str) -> dict:

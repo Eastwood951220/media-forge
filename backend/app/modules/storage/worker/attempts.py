@@ -11,6 +11,8 @@ def magnet_dicts_from_movie(movie) -> list[dict]:
             "id": str(m.id),
             "magnet_url": m.magnet_url,
             "tags": list(m.tags or []),
+            "name": m.name,
+            "has_chinese_sub": m.has_chinese_sub,
             "weight": m.weight,
             "selected": m.selected,
         }

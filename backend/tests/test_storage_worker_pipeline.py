@@ -552,6 +552,8 @@ def test_execute_subtask_pipeline_stops_after_target_exists_skip(monkeypatch):
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -774,6 +776,8 @@ def test_execute_subtask_pipeline_stops_after_rename_name_exists_skip(monkeypatc
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -1095,6 +1099,8 @@ def test_execute_subtask_pipeline_stops_after_rename_existing_source_target_skip
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -1542,6 +1548,8 @@ def test_subtask_pipeline_starts_next_magnet_only_after_current_failure(monkeypa
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -1649,6 +1657,8 @@ def test_subtask_pipeline_recovers_prior_magnet_before_submitting_later_magnet(m
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -1769,6 +1779,8 @@ def test_subtask_pipeline_does_not_start_later_magnet_after_success(monkeypatch)
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -2566,6 +2578,8 @@ def test_subtask_pipeline_stops_after_existing_target_skip_from_task_exists(monk
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -3017,6 +3031,8 @@ def test_execute_subtask_pipeline_stops_after_existing_target_copy_success(monke
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -3503,6 +3519,8 @@ def test_execute_subtask_pipeline_passes_movie_tags_to_attempt(monkeypatch) -> N
         tags: list[str]
         weight: int
         selected: bool
+        name: str = ""
+        has_chinese_sub: bool = False
 
     class FakeMovie:
         tags = []
@@ -4265,3 +4283,27 @@ def test_execute_current_magnet_attempt_without_existing_movie_storage_uses_magn
         ("magnet:?xt=urn:btih:first", f"/Downloads/storage_{context.subtask.id}/attempt_01_m1")
     ]
     assert any(log["message"] == "未找到可用于复制的电影已有存储文件" for log in context.logs)
+
+
+def test_ltx_discovered_after_download_replans_target_folder(monkeypatch):
+    from types import SimpleNamespace
+    from backend.app.modules.storage.worker import file_pipeline
+
+    context = SimpleNamespace(subtask=SimpleNamespace(movie_code="ABC-123"))
+    observed = {}
+
+    def capture(context, magnet, found_files, target_paths, download_folder, config):
+        observed.update(tags=magnet["tags"], target_paths=target_paths)
+        return True
+
+    monkeypatch.setattr(file_pipeline, "_run_found_files_pipeline", capture)
+    assert file_pipeline.run_found_files_pipeline(
+        context, {"id": "m1", "tags": []},
+        [{"name": "ABC-123-LTXC.mp4", "path": "/Downloads/ABC-123-LTXC.mp4", "size": 200 * 1024 * 1024}],
+        ["/Movies/A/ABC-123"], "/Downloads",
+        {"video_extensions": [".mp4"], "minimum_video_size_mb": 1},
+    )
+    assert observed["target_paths"] == ["/Movies/A/ABC-123-LTXC"]
+    assert context.subtask.target_paths == observed["target_paths"]
+    assert "LTX破解" in observed["tags"]
+    assert "中文字幕" in observed["tags"]
