@@ -33,9 +33,6 @@ export const MOVIE_FILTER_CONFIG_ITEMS = [
     {key: "series" as const, label: "系列筛选", defaultOrder: 8},
     {key: "seriesNot" as const, label: "排除系列", defaultOrder: 9},
     {key: "storageStatus" as const, label: "存储状态", defaultOrder: 10},
-    {key: "magnetType" as const, label: "磁力类型", defaultOrder: 24},
-    {key: "scrapingStatus" as const, label: "刮削状态", defaultOrder: 11},
-    {key: "jellyfinWatchStatus" as const, label: "Jellyfin 观看状态", defaultOrder: 21},
     {key: "ratingMin" as const, label: "最低评分", defaultOrder: 12},
     {key: "ratingMax" as const, label: "最高评分", defaultOrder: 13},
     {key: "actorsCountMin" as const, label: "最少演员", defaultOrder: 14},
@@ -47,4 +44,47 @@ export const MOVIE_FILTER_CONFIG_ITEMS = [
     {key: "sortBy" as const, label: "排序", defaultOrder: 20},
     {key: "jellyfinLastPlayedFrom" as const, label: "最近观看开始", defaultOrder: 22},
     {key: "jellyfinLastPlayedTo" as const, label: "最近观看结束", defaultOrder: 23},
+    {key: "scrapingStatus" as const, label: "刮削状态", defaultOrder: 24},
+    {key: "jellyfinWatchStatus" as const, label: "Jellyfin 观看状态", defaultOrder: 25},
+    {key: "magnetType" as const, label: "磁力类型", defaultOrder: 26},
 ];
+
+export const PINNED_MOVIE_FILTER_KEYS = [
+    "scrapingStatus",
+    "jellyfinWatchStatus",
+    "magnetType",
+] as const;
+
+const PINNED_MOVIE_FILTER_KEY_SET = new Set<string>(PINNED_MOVIE_FILTER_KEYS);
+const PINNED_MOVIE_FILTER_ORDER = new Map<string, number>(
+    PINNED_MOVIE_FILTER_KEYS.map((key, index) => [key, index]),
+);
+
+export function isPinnedMovieFilterField(key: string): boolean {
+    return PINNED_MOVIE_FILTER_KEY_SET.has(key);
+}
+
+export function sortMovieFilterConfigItems<T extends {key: string; defaultOrder: number}>(
+    items: T[],
+    config?: object,
+): T[] {
+    const configuredOrder = (key: string): number | undefined => {
+        const entry = (config as Record<string, {order?: number} | undefined> | undefined)?.[key];
+        return typeof entry?.order === "number" ? entry.order : undefined;
+    };
+    const regular = items
+        .filter((item) => !isPinnedMovieFilterField(item.key))
+        .sort((left, right) => {
+            const leftOrder = configuredOrder(left.key) ?? left.defaultOrder;
+            const rightOrder = configuredOrder(right.key) ?? right.defaultOrder;
+            if (leftOrder !== rightOrder) return leftOrder - rightOrder;
+            return left.defaultOrder - right.defaultOrder;
+        });
+    const pinned = items
+        .filter((item) => isPinnedMovieFilterField(item.key))
+        .sort((left, right) => (
+            (PINNED_MOVIE_FILTER_ORDER.get(left.key) ?? 0)
+            - (PINNED_MOVIE_FILTER_ORDER.get(right.key) ?? 0)
+        ));
+    return [...regular, ...pinned];
+}

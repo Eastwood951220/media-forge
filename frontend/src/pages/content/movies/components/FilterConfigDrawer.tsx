@@ -1,9 +1,18 @@
-import {useState, useCallback, useEffect} from "react";
+import {useState, useCallback, useEffect, useMemo} from "react";
 import {App, Drawer, List, Switch, Button, Space, Typography, Input, InputNumber, Select, DatePicker} from "antd";
 import dayjs from "dayjs";
 import type {FilterItemConfig} from "@/api/movie";
 import {updateMovieFilterConfig} from "@/api/movie";
-import {JELLYFIN_WATCH_STATUS_OPTIONS, MOVIE_FILTER_CONFIG_ITEMS as filterConfigItems, MOVIE_MAGNET_TYPE_OPTIONS, MOVIE_SCRAPING_STATUS_OPTIONS, MOVIE_STORAGE_STATUS_OPTIONS} from "../constants";
+import {
+    JELLYFIN_WATCH_STATUS_OPTIONS,
+    MOVIE_FILTER_CONFIG_ITEMS as filterConfigItems,
+    MOVIE_MAGNET_TYPE_OPTIONS,
+    MOVIE_SCRAPING_STATUS_OPTIONS,
+    MOVIE_STORAGE_STATUS_OPTIONS,
+    PINNED_MOVIE_FILTER_KEYS,
+    isPinnedMovieFilterField,
+    sortMovieFilterConfigItems,
+} from "../constants";
 import styles from "../MovieListPage.module.less";
 
 interface FilterConfigDrawerProps {
@@ -66,27 +75,63 @@ export default function FilterConfigDrawer({open, onClose, config, onSave}: Filt
         }));
     }, []);
 
+    const orderedFilterItems = useMemo(
+        () => sortMovieFilterConfigItems(filterConfigItems, editingConfig),
+        [editingConfig],
+    );
+    const movableFilterItems = useMemo(
+        () => orderedFilterItems.filter((item) => !isPinnedMovieFilterField(item.key)),
+        [orderedFilterItems],
+    );
+
     const moveFilterItem = useCallback((key: string, direction: -1 | 1) => {
+        if (isPinnedMovieFilterField(key)) return;
         setEditingConfig((prev) => {
-            const currentOrder = prev[key]?.order ?? filterConfigItems.find((i) => i.key === key)?.defaultOrder ?? 0;
-            const newOrder = currentOrder + direction;
-            const updated = {...prev};
-            updated[key] = {...(updated[key] ?? {visible: true, order: currentOrder}), order: newOrder};
-            for (const [k, v] of Object.entries(updated)) {
-                if (k !== key && (v.order === newOrder || (v.order === undefined && filterConfigItems.find((i) => i.key === k)?.defaultOrder === newOrder))) {
-                    updated[k] = {...v, order: currentOrder};
-                    break;
-                }
+            const movable = sortMovieFilterConfigItems(filterConfigItems, prev)
+                .filter((item) => !isPinnedMovieFilterField(item.key));
+            const currentIndex = movable.findIndex((item) => item.key === key);
+            const targetIndex = currentIndex + direction;
+            if (currentIndex < 0 || targetIndex < 0 || targetIndex >= movable.length) {
+                return prev;
             }
+            const reordered = [...movable];
+            const [moved] = reordered.splice(currentIndex, 1);
+            reordered.splice(targetIndex, 0, moved);
+            const updated = {...prev};
+            reordered.forEach((item, index) => {
+                updated[item.key] = {
+                    ...(updated[item.key] ?? {visible: true, order: item.defaultOrder}),
+                    order: index,
+                };
+            });
+            PINNED_MOVIE_FILTER_KEYS.forEach((pinnedKey, index) => {
+                updated[pinnedKey] = {
+                    ...(updated[pinnedKey] ?? {visible: true}),
+                    order: reordered.length + index,
+                };
+            });
             return updated;
         });
     }, []);
 
     const handleSave = useCallback(() => {
-        onSave(editingConfig);
-        updateMovieFilterConfig(editingConfig).catch(() => message.error("保存失败"));
+        const normalized = {...editingConfig};
+        movableFilterItems.forEach((item, index) => {
+            normalized[item.key] = {
+                ...(normalized[item.key] ?? {visible: true, order: item.defaultOrder}),
+                order: index,
+            };
+        });
+        PINNED_MOVIE_FILTER_KEYS.forEach((pinnedKey, index) => {
+            normalized[pinnedKey] = {
+                ...(normalized[pinnedKey] ?? {visible: true}),
+                order: movableFilterItems.length + index,
+            };
+        });
+        onSave(normalized);
+        updateMovieFilterConfig(normalized).catch(() => message.error("保存失败"));
         onClose();
-    }, [editingConfig, message, onSave, onClose]);
+    }, [editingConfig, message, onSave, onClose, movableFilterItems]);
 
     return (
         <Drawer
@@ -101,16 +146,35 @@ export default function FilterConfigDrawer({open, onClose, config, onSave}: Filt
             }
         >
             <List
-                dataSource={filterConfigItems.map((item) => ({
+                dataSource={orderedFilterItems.map((item) => ({
                     ...item,
                     config: editingConfig[item.key] ?? {visible: true, order: item.defaultOrder},
                 }))}
-                renderItem={({key, label, config: itemConfig}) => (
+                renderItem={({key, label, config: itemConfig}) => {
+                    const pinned = isPinnedMovieFilterField(key);
+                    const movableIndex = movableFilterItems.findIndex((item) => item.key === key);
+                    return (
                     <List.Item>
-                        <div className={styles.filterConfigRow}>
+                        <div
+                            className={styles.filterConfigRow}
+                            data-testid={`filter-config-item-${key}`}
+                            data-filter-key={key}
+                        >
                             <Space size={0}>
-                                <Button size="small" type="text" onClick={() => moveFilterItem(key, -1)}>↑</Button>
-                                <Button size="small" type="text" onClick={() => moveFilterItem(key, 1)}>↓</Button>
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    aria-label={`上移 ${label}`}
+                                    disabled={pinned || movableIndex <= 0}
+                                    onClick={() => moveFilterItem(key, -1)}
+                                >↑</Button>
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    aria-label={`下移 ${label}`}
+                                    disabled={pinned || movableIndex < 0 || movableIndex >= movableFilterItems.length - 1}
+                                    onClick={() => moveFilterItem(key, 1)}
+                                >↓</Button>
                             </Space>
                             <Typography.Text className={styles.filterConfigLabel}>{label}</Typography.Text>
                             <Switch
@@ -125,7 +189,8 @@ export default function FilterConfigDrawer({open, onClose, config, onSave}: Filt
                             />
                         </div>
                     </List.Item>
-                )}
+                    );
+                }}
             />
         </Drawer>
     );

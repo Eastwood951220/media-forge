@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, Checkbox, Popover, Table, Tooltip } from 'antd'
-import { HolderOutlined, RedoOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons'
+import { HolderOutlined, LockOutlined, RedoOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons'
 import type { BaseListPageProps } from './types'
 import styles from './index.module.less'
 
@@ -184,16 +184,24 @@ export default function BaseListPage<T extends object>({
 
   const orderedColumnItems = useMemo(() => {
     const orderIndex = new Map(columnSettings.order.map((id, index) => [id, index]))
-    return [...columnItems].sort((left, right) => {
-      const leftOrder = orderIndex.get(left.id) ?? left.index + columnItems.length
-      const rightOrder = orderIndex.get(right.id) ?? right.index + columnItems.length
-      return leftOrder - rightOrder
-    })
+    const regular = columnItems
+      .filter((item) => item.column.fixed !== 'right')
+      .sort((left, right) => {
+        const leftOrder = orderIndex.get(left.id) ?? left.index + columnItems.length
+        const rightOrder = orderIndex.get(right.id) ?? right.index + columnItems.length
+        return leftOrder - rightOrder
+      })
+    const fixedRight = columnItems
+      .filter((item) => item.column.fixed === 'right')
+      .sort((left, right) => left.index - right.index)
+    return [...regular, ...fixedRight]
   }, [columnItems, columnSettings.order])
 
   const visibleColumns = useMemo(() => {
     const hidden = new Set(columnSettings.hidden)
-    return orderedColumnItems.filter((item) => !hidden.has(item.id)).map((item) => item.column)
+    return orderedColumnItems
+      .filter((item) => item.column.fixed === 'right' || !hidden.has(item.id))
+      .map((item) => item.column)
   }, [columnSettings.hidden, orderedColumnItems])
 
   const toggleColumnVisible = useCallback((id: string, visible: boolean) => {
@@ -205,6 +213,9 @@ export default function BaseListPage<T extends object>({
 
   const moveColumn = useCallback((sourceId: string, targetId: string) => {
     if (sourceId === targetId) return
+    const sourceItem = columnItems.find((item) => item.id === sourceId)
+    const targetItem = columnItems.find((item) => item.id === targetId)
+    if (sourceItem?.column.fixed === 'right' || targetItem?.column.fixed === 'right') return
     const nextOrder = orderedColumnItems.map((item) => item.id)
     const sourceIndex = nextOrder.indexOf(sourceId)
     const targetIndex = nextOrder.indexOf(targetId)
@@ -213,7 +224,7 @@ export default function BaseListPage<T extends object>({
     nextOrder.splice(sourceIndex, 1)
     nextOrder.splice(targetIndex, 0, sourceId)
     commitColumnSettings({ ...columnSettings, order: nextOrder })
-  }, [columnSettings, commitColumnSettings, orderedColumnItems])
+  }, [columnItems, columnSettings, commitColumnSettings, orderedColumnItems])
 
   const resetColumnSettings = useCallback(() => {
     commitColumnSettings(normalizeColumnSettings({ order: columnIds, hidden: [] }, columnIds))
@@ -228,28 +239,36 @@ export default function BaseListPage<T extends object>({
         </Button>
       </div>
       <div className={styles.columnSettingsList}>
-        {orderedColumnItems.map((item) => (
-          <div
-            key={item.id}
-            className={styles.columnSettingsItem}
-            draggable
-            onDragStart={() => setDraggingColumnId(item.id)}
-            onDragEnd={() => setDraggingColumnId(null)}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={() => {
-              if (draggingColumnId) moveColumn(draggingColumnId, item.id)
-              setDraggingColumnId(null)
-            }}
-          >
-            <HolderOutlined className={styles.columnSettingsHandle} />
-            <Checkbox
-              checked={!columnSettings.hidden.includes(item.id)}
-              onChange={(event) => toggleColumnVisible(item.id, event.target.checked)}
+        {orderedColumnItems.map((item) => {
+          const pinned = item.column.fixed === 'right'
+          return (
+            <div
+              key={item.id}
+              className={styles.columnSettingsItem}
+              data-testid={`column-settings-item-${item.id}`}
+              data-column-key={item.id}
+              draggable={!pinned}
+              onDragStart={pinned ? undefined : () => setDraggingColumnId(item.id)}
+              onDragEnd={pinned ? undefined : () => setDraggingColumnId(null)}
+              onDragOver={pinned ? undefined : (event) => event.preventDefault()}
+              onDrop={pinned ? undefined : () => {
+                if (draggingColumnId) moveColumn(draggingColumnId, item.id)
+                setDraggingColumnId(null)
+              }}
             >
-              {item.label}
-            </Checkbox>
-          </div>
-        ))}
+              {pinned
+                ? <LockOutlined className={styles.columnSettingsLocked} aria-label="固定列" />
+                : <HolderOutlined className={styles.columnSettingsHandle} />}
+              <Checkbox
+                checked={pinned || !columnSettings.hidden.includes(item.id)}
+                disabled={pinned}
+                onChange={(event) => toggleColumnVisible(item.id, event.target.checked)}
+              >
+                {item.label}
+              </Checkbox>
+            </div>
+          )
+        })}
       </div>
     </div>
   ) : null

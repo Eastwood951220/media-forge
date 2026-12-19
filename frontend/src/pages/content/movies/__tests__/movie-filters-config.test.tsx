@@ -1,6 +1,6 @@
 import { App } from 'antd'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, renderHook, screen, waitFor } from '@testing-library/react'
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import type { PropsWithChildren } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchFilters, updateMovieFilterConfig } from '@/api/movie'
@@ -8,6 +8,7 @@ import { getTaskDict } from '@/api/crawler/crawlTask'
 import FilterConfigDrawer from '../components/FilterConfigDrawer'
 import MovieFilterBar from '../components/MovieFilterBar'
 import { useMovieFilters } from '../hooks/useMovieFilters'
+import { MOVIE_FILTER_CONFIG_ITEMS, sortMovieFilterConfigItems } from '../constants'
 
 vi.mock('@/api/movie', () => ({
   fetchFilters: vi.fn(),
@@ -88,5 +89,47 @@ describe('movie filter configuration', () => {
 
     expect(await screen.findByText('刮削状态筛选')).toBeInTheDocument()
     expect(screen.getByText('磁力类型筛选')).toBeInTheDocument()
+  })
+
+  it('pins scraped, watch, and magnet type filters to the end of sorted config', () => {
+    const sorted = sortMovieFilterConfigItems(MOVIE_FILTER_CONFIG_ITEMS, {
+      actors: { visible: true, order: 100 },
+      scrapingStatus: { visible: true, order: 0 },
+      jellyfinWatchStatus: { visible: true, order: 0 },
+      magnetType: { visible: true, order: 0 },
+    })
+
+    expect(sorted.slice(-3).map((item) => item.key)).toEqual([
+      'scrapingStatus',
+      'jellyfinWatchStatus',
+      'magnetType',
+    ])
+  })
+
+  it('renders pinned status filters last and disables moving them', async () => {
+    render(
+      <FilterConfigDrawer
+        open
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        config={{
+          actors: { visible: true, order: 100 },
+          scrapingStatus: { visible: true, order: 0 },
+          jellyfinWatchStatus: { visible: true, order: 0 },
+          magnetType: { visible: true, order: 0 },
+        }}
+      />,
+      { wrapper },
+    )
+
+    const items = await screen.findAllByTestId(/^filter-config-item-/)
+    expect(items.map((item) => item.getAttribute('data-filter-key')).slice(-3)).toEqual([
+      'scrapingStatus',
+      'jellyfinWatchStatus',
+      'magnetType',
+    ])
+    const scrapingItem = screen.getByTestId('filter-config-item-scrapingStatus')
+    expect(within(scrapingItem).getByRole('button', { name: /上移/ })).toBeDisabled()
+    expect(within(scrapingItem).getByRole('button', { name: /下移/ })).toBeDisabled()
   })
 })
