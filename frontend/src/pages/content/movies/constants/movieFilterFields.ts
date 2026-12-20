@@ -51,9 +51,7 @@ export const MOVIE_FILTER_CONFIG_ITEMS = [
 ];
 
 export const PINNED_MOVIE_FILTER_KEYS = [
-    "scrapingStatus",
-    "jellyfinWatchStatus",
-    "magnetType",
+    "sortBy",
 ] as const;
 
 const PINNED_MOVIE_FILTER_KEY_SET = new Set<string>(PINNED_MOVIE_FILTER_KEYS);

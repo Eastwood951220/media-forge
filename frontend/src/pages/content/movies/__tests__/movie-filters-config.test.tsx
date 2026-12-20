@@ -1,6 +1,6 @@
 import { App } from 'antd'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import type { PropsWithChildren } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchFilters, updateMovieFilterConfig } from '@/api/movie'
@@ -97,45 +97,54 @@ describe('movie filter configuration', () => {
     expect(screen.getByText('影视库筛选')).toBeInTheDocument()
   })
 
-  it('pins scraped, watch, and magnet type filters to the end of sorted config', () => {
+  it('pins only the sorting control last while respecting the three filter orders', () => {
     const sorted = sortMovieFilterConfigItems(MOVIE_FILTER_CONFIG_ITEMS, {
+      sortBy: { visible: true, order: -100 },
       actors: { visible: true, order: 100 },
-      scrapingStatus: { visible: true, order: 0 },
-      jellyfinWatchStatus: { visible: true, order: 0 },
-      magnetType: { visible: true, order: 0 },
+      scrapingStatus: { visible: true, order: -3 },
+      jellyfinWatchStatus: { visible: true, order: -2 },
+      magnetType: { visible: true, order: -1 },
     })
 
-    expect(sorted.slice(-3).map((item) => item.key)).toEqual([
-      'scrapingStatus',
-      'jellyfinWatchStatus',
-      'magnetType',
+    expect(sorted.slice(0, 3).map((item) => item.key)).toEqual([
+      'scrapingStatus', 'jellyfinWatchStatus', 'magnetType',
     ])
+    expect(sorted.at(-1)?.key).toBe('sortBy')
   })
 
-  it('renders pinned status filters last and disables moving them', async () => {
+  it('disables moving sorting only and preserves reordered filters when saving', async () => {
+    const onSave = vi.fn()
     render(
       <FilterConfigDrawer
         open
         onClose={vi.fn()}
-        onSave={vi.fn()}
+        onSave={onSave}
         config={{
-          actors: { visible: true, order: 100 },
-          scrapingStatus: { visible: true, order: 0 },
-          jellyfinWatchStatus: { visible: true, order: 0 },
-          magnetType: { visible: true, order: 0 },
+          sortBy: { visible: true, order: -100 },
+          scrapingStatus: { visible: true, order: 100 },
+          jellyfinWatchStatus: { visible: true, order: 101 },
+          magnetType: { visible: true, order: 102 },
+          actors: { visible: true, order: 200 },
         }}
       />,
       { wrapper },
     )
 
     const items = await screen.findAllByTestId(/^filter-config-item-/)
-    expect(items.map((item) => item.getAttribute('data-filter-key')).slice(-3)).toEqual([
-      'scrapingStatus',
-      'jellyfinWatchStatus',
-      'magnetType',
-    ])
-    const scrapingItem = screen.getByTestId('filter-config-item-scrapingStatus')
-    expect(within(scrapingItem).getByRole('button', { name: /上移/ })).toBeDisabled()
-    expect(within(scrapingItem).getByRole('button', { name: /下移/ })).toBeDisabled()
+    expect(items.at(-1)?.getAttribute('data-filter-key')).toBe('sortBy')
+    const sorting = screen.getByTestId('filter-config-item-sortBy')
+    expect(within(sorting).getByRole('button', { name: /上移/ })).toBeDisabled()
+    expect(within(sorting).getByRole('button', { name: /下移/ })).toBeDisabled()
+    for (const key of ['scrapingStatus', 'jellyfinWatchStatus', 'magnetType']) {
+      const item = screen.getByTestId(`filter-config-item-${key}`)
+      expect(within(item).getByRole('button', { name: /上移/ })).toBeEnabled()
+      expect(within(item).getByRole('button', { name: /下移/ })).toBeEnabled()
+    }
+
+    fireEvent.click(within(screen.getByTestId('filter-config-item-magnetType')).getByRole('button', { name: /上移/ }))
+    fireEvent.click(screen.getByRole('button', { name: '保存配置' }))
+    const saved = onSave.mock.calls[0][0]
+    expect(saved.sortBy.order).toBe(MOVIE_FILTER_CONFIG_ITEMS.length - 1)
+    expect(saved.magnetType.order).toBeLessThan(saved.jellyfinWatchStatus.order)
   })
 })
