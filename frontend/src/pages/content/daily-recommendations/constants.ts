@@ -62,7 +62,5 @@ export function formatRefreshTime(value: string | null | undefined): string {
 export function isMagnetUpdateRecommendation(
   row: Pick<DailyRecommendation, 'saved' | 'labels'>,
 ): boolean {
-  return row.saved && row.labels.some(
-    (label) => label === 'today_new' || label === 'yesterday_new' || label === 'day_before_yesterday_new',
-  )
+  return row.saved
 }

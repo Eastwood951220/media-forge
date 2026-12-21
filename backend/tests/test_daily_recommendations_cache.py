@@ -48,7 +48,7 @@ def test_daily_recommendation_list_uses_cache_and_invalidates_after_save(
     session = TestingSessionLocal()
     movie = Movie(code="CACHE-001", source_name="缓存测试影片")
     row = _make_row(today=today, code="CACHE-001", labels=["today_first"])
-    session.add_all([movie, row])
+    session.add(row)
     session.commit()
     row_id = row.id
     session.close()
@@ -61,12 +61,14 @@ def test_daily_recommendation_list_uses_cache_and_invalidates_after_save(
     session = TestingSessionLocal()
     changed = session.get(DailyRecommendation, row_id)
     changed.title = "数据库新标题"
+    session.add(movie)
     session.commit()
     session.close()
 
     cached = client.get("/api/content/daily-recommendations", headers=headers)
     assert cached.status_code == 200
     assert cached.json()["rows"][0]["title"] == "缓存标题"
+    assert cached.json()["rows"][0]["saved"] is True
 
     different_query = client.get(
         "/api/content/daily-recommendations?kind=today_first",

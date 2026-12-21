@@ -155,7 +155,7 @@ describe('DailyRecommendationPage', () => {
     renderPage()
     const card = await screen.findByTestId('recommendation-card')
     expect(within(card).getByText('前日新种')).toBeInTheDocument()
-    expect(within(card).getByRole('button', { name: '更新磁链' })).toBeEnabled()
+    expect(within(card).getByRole('button', { name: '更新' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: /前日推荐\s*1/ }))
     await waitFor(() => expect(fetchDailyRecommendations).toHaveBeenCalledWith({
       kind: 'day_before_yesterday', page: 1, limit: 24,
@@ -265,14 +265,14 @@ describe('DailyRecommendationPage', () => {
     const card = await screen.findByTestId('recommendation-card')
 
     expect(within(card).queryByRole('button', { name: '已保存' })).not.toBeInTheDocument()
-    const updateButton = within(card).getByRole('button', { name: '更新磁链' })
+    const updateButton = within(card).getByRole('button', { name: '更新' })
     expect(updateButton).toBeEnabled()
     await user.click(updateButton)
 
     await waitFor(() => {
       expect(refreshDailyRecommendationMagnets).toHaveBeenCalledWith(['rec-1'])
       expect(saveDailyRecommendations).not.toHaveBeenCalled()
-      expect(navigate).toHaveBeenCalledWith({ to: '/crawler/runs/$id', params: { id: 'run-1' } })
+      expect(navigate).not.toHaveBeenCalled()
     })
   })
 
@@ -296,18 +296,21 @@ describe('DailyRecommendationPage', () => {
     })
   })
 
-  it('keeps a saved first-type recommendation as a disabled saved button', async () => {
+  it('shows update and storage for a saved first-type recommendation', async () => {
     vi.mocked(fetchDailyRecommendations).mockResolvedValue(
       listResponse({
         saved: true,
         movie_id: 'movie-1',
         labels: ['today_first'],
+        release_date: null,
       } as never) as never,
     )
     renderPage()
     const card = await screen.findByTestId('recommendation-card')
 
-    expect(within(card).getByRole('button', { name: '已保存' })).toBeDisabled()
-    expect(within(card).queryByRole('button', { name: '更新磁链' })).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '更新' })).toBeEnabled()
+    expect(within(card).getByRole('button', { name: '存储' })).toBeEnabled()
+    expect(within(card).queryByText('已保存')).not.toBeInTheDocument()
+    expect(within(card).queryByText('-')).not.toBeInTheDocument()
   })
 })

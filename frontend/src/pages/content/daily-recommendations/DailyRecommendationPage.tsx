@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { SyncOutlined } from '@ant-design/icons'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { Alert, App, Button, Empty, Input, Pagination, Space, Spin, Switch, Typography } from 'antd'
 import {
   fetchDailyRecommendations,
@@ -29,7 +28,6 @@ type BatchAction = 'save' | 'store'
 
 function DailyRecommendationPage() {
   const { message } = App.useApp()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [kind, setKind] = useState<DailyRecommendationKind | undefined>(undefined)
   const [keyword, setKeyword] = useState('')
@@ -113,10 +111,9 @@ function DailyRecommendationPage() {
   }
 
   const queueMagnetUpdates = async (items: DailyRecommendation[]) => {
-    const run = await refreshDailyRecommendationMagnets(items.map((item) => item.id))
+    await refreshDailyRecommendationMagnets(items.map((item) => item.id))
     await queryClient.invalidateQueries({ queryKey: queryKeys.crawlerRuns.all() })
     message.success('磁力更新运行记录已创建，完成后再推送')
-    void navigate({ to: '/crawler/runs/$id', params: { id: run.id } })
   }
 
   const saveOne = async (row: DailyRecommendation) => {

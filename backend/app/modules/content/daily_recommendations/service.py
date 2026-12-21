@@ -328,6 +328,20 @@ def _linked_movies(db: Session, codes: set[str], urls: set[str]) -> tuple[dict[s
     return by_code, by_url
 
 
+def _match_list_movies(db: Session, result: dict[str, Any]) -> dict[str, Any]:
+    """Resolve library membership even when recommendation metadata is cached."""
+    rows = [*result["rows"], *result.get("subtitle_view", {}).get("rows", [])]
+    by_code, by_url = _linked_movies(
+        db, {row["code"] for row in rows if row["code"]},
+        {row["source_url"] for row in rows if row["source_url"]},
+    )
+    for row in rows:
+        movie_id = by_code.get(row["code"]) or by_url.get(row["source_url"])
+        row["movie_id"] = str(movie_id) if movie_id else None
+        row["saved"] = movie_id is not None
+    return result
+
+
 def _refresh_locked(
     db: Session,
     *,
@@ -398,7 +412,7 @@ def _refresh_locked(
                 )
                 db.add(row)
                 existing_map[(event_date, source_key)] = row
-            elif not row.movie_id:
+            if not row.movie_id:
                 row.movie_id = movie_by_code.get(document["code"]) or movie_by_url.get(document["source_url"])
 
             row.source_url = document["source_url"]
@@ -506,7 +520,7 @@ def list_daily_recommendations(
     )
     cached = read_json(cache_key_value)
     if cached is not None:
-        return cached
+        return _match_list_movies(db, cached)
 
     cutoff = current_day - timedelta(days=RECOMMENDATION_RETENTION_DAYS - 1)
     rows = db.scalars(
@@ -570,7 +584,7 @@ def list_daily_recommendations(
         result,
         ttl_seconds=DAILY_RECOMMENDATION_LIST_CACHE_TTL_SECONDS,
     )
-    return result
+    return _match_list_movies(db, result)
 
 
 def _fetch_recommendation_movie_detail(spider: Any, row: DailyRecommendation) -> dict[str, Any]:
@@ -630,12 +644,15 @@ def queue_recommendation_magnet_refresh(db: Session, *, ids: list[uuid.UUID], us
 
     rows = _load_rows_in_order(db, ids)
     source_urls: dict[uuid.UUID, str] = {}
+    by_code, by_url = _linked_movies(
+        db, {row.code for row in rows if row.code},
+        {row.source_url for row in rows if row.source_url},
+    )
     for row in rows:
-        if row.movie_id is None or not any(
-            label in _MAGNET_UPDATE_LABELS for label in (row.labels or _labels_for_day(row, local_today()))
-        ):
-            raise ValueError("仅已保存的新种推荐支持更新磁力")
-        source_urls.setdefault(row.movie_id, row.source_url)
+        movie_id = by_code.get(row.code) or by_url.get(row.source_url)
+        if movie_id is None:
+            raise ValueError("仅电影库中已存在的推荐支持更新")
+        source_urls.setdefault(movie_id, row.source_url)
     return create_magnet_refresh_run(db, user_id, list(source_urls), source_urls=source_urls)
 
 def save_daily_recommendations(
