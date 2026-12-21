@@ -44,7 +44,7 @@ class AccountCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=200)
     base_url: str = "https://www.sehuatang.org"
-    auth_mode: Literal["password", "cookie"] = "cookie"
+    auth_mode: Literal["password", "cookie", "browser"] = "cookie"
     username: str | None = Field(None, max_length=200)
     password: str | None = Field(None, max_length=4096)
     question_id: int = Field(0, ge=0, le=7)
@@ -135,7 +135,7 @@ class AccountUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str | None = None
     base_url: str | None = None
-    auth_mode: Literal["password", "cookie"] | None = None
+    auth_mode: Literal["password", "cookie", "browser"] | None = None
     username: str | None = None
     password: str | None = None
     question_id: int | None = None

@@ -499,7 +499,18 @@ Agent 领取超时（`AGENT_CLAIM_TIMEOUT_SECONDS`，默认 10 秒）与执行�
    该开关不是兼容性保证：每日访问不受写入开关限制；回帖仅支持可识别的普通表单，动态验证/验证码会暂停并提示人工处理，不自动破解。
    本次只验证了正常浏览器登录，未执行真实签到或回帖。
 
-### 网络、备份与恢复边界
+### Docker Chrome CDP（2026-12-21）
+
+色花堂的登录检测、每日访问、候选帖子读取、结果核实及已有受控回帖流程由专用 Docker Chrome 执行，不再由 Media Forge 本地无头浏览器/HTTP 客户端执行。Chrome 保留自己的持久登录会话；在色花堂配置页选择「Docker Chrome（CDP）」后保存，在 Chrome Web 界面中登录并手动完成网站验证，再使用「检测登录」。检测通过不等于奖励或回帖成功。
+
+- 后端环境变量：`SEHUATANG_CHROME_CDP_URL`、`SEHUATANG_CHROME_ACCOUNT_ID`（配置页提示的账号 UUID）。每个专用 Chrome 会话只授权给绑定的一个 Media Forge 账号，未配置、绑定不符或旧登录方式均停止，不会回退到本地请求。切换到 Chrome 登录方式会按原有凭据切换规则清理旧密码/Cookie。
+- CDP 等同浏览器完整控制权限。仅使用专用 Docker 内部网络，不要映射调试端口到 NAS/LAN/公网；保留 Chrome Web 界面原有访问控制。Chrome 新版应使用非默认持久 profile；如调试仅监听回环地址，可使用 `scripts/docker-chrome-cdp-relay.py` 在 Chrome 网络命名空间内绑定专用内部网卡 IP（9223），转发到 Chrome 自身 127.0.0.1:9222。
+- 两个 Compose 项目加入同一个专用外部内部网络；CDP 地址加入应用 `NO_PROXY`（示例 Compose 可设置 `SEHUATANG_CHROME_NO_PROXY`）。只有 Chrome 和 Media Forge 连接此网络。
+- 遇到站点验证或登录失效：从 Chrome Web 界面处理，再检测登录，解除暂停；不会自动破解验证，也不会关闭远程 Chrome。
+- 原有每日奖励证据、任务窗口、锁、次数和 `SEHUATANG_WRITES_VERIFIED` 写入开关保持不变。
+- NAS 配置与验证、回退见 [Docker Chrome CDP 验证记录](docs/verification/2026-12-21-sehuatang-docker-chrome.md)。
+
+### 网络、备份与恢复边界（旧版传输说明）
 
 - 仅访问本站允许的 HTTPS 域名；HTTP 和浏览器登录均校验公网 DNS、固定解析地址并限制重定向，不访问任意内网 URL。
 - 如果 VPN/代理使用 `198.18.0.0/15` 等 Fake-IP，后端会拒绝连接；应为该站点配置真实公网 DNS 解析，不能以关闭校验解决。

@@ -13,11 +13,14 @@ services:
     environment:
       # 色花堂专用凭据加密密钥；空值时不启动该模块自动任务
       - FORUM_CREDENTIAL_KEY=${FORUM_CREDENTIAL_KEY:-}
+      # 专用 Chrome 私有 CDP 地址及对应色花堂账号 UUID
+      - SEHUATANG_CHROME_CDP_URL=${SEHUATANG_CHROME_CDP_URL:-}
+      - SEHUATANG_CHROME_ACCOUNT_ID=${SEHUATANG_CHROME_ACCOUNT_ID:-}
       # 仅完成真实站点写入验收后配置为 1；默认禁用写入
       - SEHUATANG_WRITES_VERIFIED=${SEHUATANG_WRITES_VERIFIED:-0}
       - HTTP_PROXY=http://192.168.0.36:7890
       - HTTPS_PROXY=http://192.168.0.36:7890
-      - NO_PROXY=localhost,127.0.0.1,host.docker.internal
+      - NO_PROXY=localhost,127.0.0.1,host.docker.internal,${SEHUATANG_CHROME_NO_PROXY:-}
       # 可选：文件夹选择弹窗的默认起点，默认从容器根目录开始
       # - SCRAPING_BROWSE_ROOT=/mnt/cd2
     extra_hosts:

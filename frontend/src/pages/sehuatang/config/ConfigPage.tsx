@@ -72,7 +72,7 @@ export default function ConfigPage() {
       <div className={styles.header}>
         <div>
           <Typography.Title level={3}>色花堂配置</Typography.Title>
-          <Typography.Text type="secondary">统一配置本站账号、每日访问和随机回帖。</Typography.Text>
+          <Typography.Text type="secondary">通过 Docker Chrome 连接本站，统一管理每日访问和回帖。</Typography.Text>
         </div>
         <Button
           icon={<ReloadOutlined />}
@@ -89,6 +89,15 @@ export default function ConfigPage() {
           showIcon
           title="请在服务器配置 FORUM_CREDENTIAL_KEY 并重启后端，凭据会加密保存。"
         />
+      )}
+      {query.data?.chrome_configured === false && (
+        <Alert type="warning" showIcon title="Docker Chrome CDP 尚未配置，请联系服务器管理员。" />
+      )}
+      {row && row.chrome_account_bound === false && (
+        <Alert type="warning" showIcon title="尚未绑定 Docker Chrome" description={`请在服务器设置 SEHUATANG_CHROME_ACCOUNT_ID=${row.id}`} />
+      )}
+      {row && row.auth_mode !== 'browser' && (
+        <Alert type="warning" showIcon title="请将已有登录方式切换为 Docker Chrome 并保存，再检测登录。" />
       )}
       {duplicate && (
         <Alert

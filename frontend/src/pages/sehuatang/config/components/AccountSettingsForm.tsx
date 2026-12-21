@@ -59,7 +59,7 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
     form.resetFields()
     form.setFieldsValue({
       name: '色花堂',
-      auth_mode: 'cookie',
+      auth_mode: 'browser',
       question_id: 0,
       enabled: false,
       signin_enabled: true,
@@ -136,7 +136,7 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
         <Alert
           type="info"
           showIcon
-          title="凭据加密保存在服务器；留空表示保留原凭据，不回显已保存的密码和 Cookie。"
+          title="使用独立 Docker Chrome 的持久登录会话。请在 Chrome 中登录，遇到验证时人工处理。"
         />
         <Divider>登录配置</Divider>
         <Form.Item name="name" hidden rules={[{ required: true, whitespace: true }]}>
@@ -148,12 +148,15 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
         <Form.Item name="auth_mode" label="登录方式">
           <Select
             options={[
-              { value: 'cookie', label: 'Cookie JSON' },
-              { value: 'password', label: '账号密码 + 安全问题' },
+              { value: 'browser', label: 'Docker Chrome（CDP）' },
+              { value: 'cookie', label: 'Cookie JSON（旧版）', disabled: true },
+              { value: 'password', label: '账号密码（旧版）', disabled: true },
             ]}
           />
         </Form.Item>
-        {mode === 'password' ? (
+        {mode === 'browser' ? (
+          <Alert type="info" showIcon title="在 Docker Chrome 中手动登录，不需要保存密码或 Cookie。" />
+        ) : mode === 'password' ? (
           <>
             <Form.Item name="username" label="用户名" rules={[{ required: true }]}>
               <Input autoComplete="off" />

@@ -80,7 +80,9 @@ class AccountService:
     def _save(self, row, values):
         body = self._validate(values)
         secret = {k: getattr(body, k) for k in ("password", "answer", "cookies")}
-        if body.auth_mode == "cookie":
+        if body.auth_mode == "browser":
+            secret.update(password=None, answer=None, cookies=None)
+        elif body.auth_mode == "cookie":
             secret.update(password=None, answer=None)
         else:
             secret["cookies"] = None

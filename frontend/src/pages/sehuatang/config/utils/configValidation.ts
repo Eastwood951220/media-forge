@@ -48,7 +48,12 @@ export function buildPayload(values: FormValues, editing: boolean): AccountUpdat
   const payload: AccountUpdate = { ...body }
   if (board_text !== undefined) payload.board_ids = parseBoards(board_text)
   if (message_text !== undefined) payload.reply_messages = parseMessages(message_text)
-  if (cookie_json?.trim()) payload.cookies = parseCookieJson(cookie_json)
+  if (payload.auth_mode === 'browser') {
+    delete payload.password
+    delete payload.answer
+    delete payload.username
+    payload.question_id = 0
+  } else if (cookie_json?.trim()) payload.cookies = parseCookieJson(cookie_json)
   if (editing) {
     if (!payload.password) delete payload.password
     if (!payload.answer) delete payload.answer

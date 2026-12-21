@@ -3,7 +3,7 @@ import { request } from '@/request'
 export interface AccountCreate {
   name: string
   base_url?: string
-  auth_mode: 'password' | 'cookie'
+  auth_mode: 'password' | 'cookie' | 'browser'
   username?: string
   password?: string
   question_id?: number
@@ -28,6 +28,7 @@ export type AccountUpdate = Partial<AccountCreate> & {
 export interface AccountResponse extends Omit<AccountCreate, 'password' | 'answer' | 'cookies'> {
   id: string
   config_version?: number
+  chrome_account_bound?: boolean
   has_password: boolean
   has_answer: boolean
   has_cookies: boolean
@@ -67,7 +68,7 @@ const BASE = '/api/sehuatang/accounts'
 // QueryClient already deduplicates inside the login scope; never share transport promises across users.
 const PRIVATE_READ = { repeatStrategy: 'none' as const, cache: false }
 export const fetchAccounts = () =>
-  request.get<{ items: AccountResponse[]; credential_key_ready: boolean }>(
+  request.get<{ items: AccountResponse[]; credential_key_ready: boolean; chrome_configured?: boolean }>(
     BASE,
     undefined,
     PRIVATE_READ,

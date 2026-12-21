@@ -10,7 +10,7 @@ from .credentials import CredentialCipher, CredentialUnavailable
 from .repository import AccountLeaseStore, ActionRepository
 from .planning_service import ensure_daily_plan
 from .executor import execute_action
-from .adapters.site import SehuatangSite
+from .adapters.docker_chrome import DockerChromeSite
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ class SehuatangScheduler:
                             execute_action,
                             action_id,
                             session_factory=factory,
-                            site_factory=SehuatangSite,
+                            site_factory=DockerChromeSite,
                             cipher=cipher,
                             clock=lambda: datetime.now(timezone.utc),
                             rng=random.SystemRandom(),

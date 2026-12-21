@@ -1,3 +1,4 @@
+import os
 import random
 import uuid
 from contextlib import contextmanager
@@ -22,7 +23,7 @@ from .repository import AccountLeaseStore, ActionRepository
 from .planning_service import ensure_daily_plan, reconcile_remaining_plan
 from .planner import utc
 from .executor import load_session
-from .adapters.site import SehuatangSite
+from .adapters.docker_chrome import DockerChromeSite as SehuatangSite, ChromeAttention
 
 from fastapi.routing import APIRoute
 from fastapi.exceptions import RequestValidationError
@@ -68,6 +69,7 @@ def output(row, cipher=None, db=None):
         data = serialize_account(row, cipher)
     except CredentialUnavailable:
         raise HTTPException(503, "凭据无法解密，请核对密钥") from None
+    data["chrome_account_bound"] = os.getenv("SEHUATANG_CHROME_ACCOUNT_ID") == str(row.id)
     if db is not None:
         pending = db.scalars(
             select(SehuatangAction)
@@ -129,6 +131,7 @@ def list_accounts(db: DbSession, user: CurrentUser):
         data={
             "items": [output(r, cipher, db) for r in rows],
             "credential_key_ready": cipher is not None,
+            "chrome_configured": bool(os.getenv("SEHUATANG_CHROME_CDP_URL")),
         }
     )
 
@@ -173,6 +176,9 @@ def test_session(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
             result = OperationResult(
                 "succeeded", "登录检测通过；未核实访问奖励，未回帖"
             )
+        except ChromeAttention as error:
+            row.session_status = "needs_attention"
+            result = OperationResult("needs_attention", str(error))
         except Exception:
             row.session_status = "needs_attention"
             result = OperationResult(

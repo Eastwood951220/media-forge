@@ -8,6 +8,8 @@ from .repository import AccountLeaseStore, ActionRepository
 
 
 def load_session(account, cipher, site):
+    if hasattr(site, "browser_session"):
+        return site.browser_session(account)
     if account.auth_mode == "password" and not account.encrypted_session:
         data = cipher.decrypt(account.encrypted_credentials)
         return site.login(
