@@ -133,11 +133,6 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
       }
     >
       <Form form={form} layout="vertical" autoComplete="off" disabled={disabled || saving}>
-        <Alert
-          type="info"
-          showIcon
-          title="使用独立 Docker Chrome 的持久登录会话。请在 Chrome 中登录，遇到验证时人工处理。"
-        />
         <Divider>登录配置</Divider>
         <Form.Item name="name" hidden rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={200} />
@@ -145,7 +140,11 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
         <Form.Item label="站点入口">
           <Input value="https://www.sehuatang.org/index.php" readOnly />
         </Form.Item>
-        <Form.Item name="auth_mode" label="登录方式">
+        <Form.Item
+          name="auth_mode"
+          label="登录方式"
+          tooltip="使用独立 Docker Chrome 的持久登录会话。在 Docker Chrome 中手动登录，不需要保存密码或 Cookie；遇到验证时人工处理。"
+        >
           <Select
             options={[
               { value: 'browser', label: 'Docker Chrome（CDP）' },
@@ -154,9 +153,7 @@ export default function AccountSettingsForm({ account, disabled, onSaved }: Prop
             ]}
           />
         </Form.Item>
-        {mode === 'browser' ? (
-          <Alert type="info" showIcon title="在 Docker Chrome 中手动登录，不需要保存密码或 Cookie。" />
-        ) : mode === 'password' ? (
+        {mode === 'browser' ? null : mode === 'password' ? (
           <>
             <Form.Item name="username" label="用户名" rules={[{ required: true }]}>
               <Input autoComplete="off" />

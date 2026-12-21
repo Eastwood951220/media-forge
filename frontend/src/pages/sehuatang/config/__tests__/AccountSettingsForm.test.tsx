@@ -35,3 +35,11 @@ describe('daily visit and default reply pool', () => {
     expect(input).toHaveValue(['自定义回复', ...defaults].join('\n'))
   })
 })
+
+it('places persistent Chrome login instructions in the login method tooltip', async () => {
+  render(<App><AccountSettingsForm onSaved={vi.fn()} /></App>)
+  expect(screen.queryByText(/使用独立 Docker Chrome 的持久登录会话/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/在 Docker Chrome 中手动登录/)).not.toBeInTheDocument()
+  fireEvent.mouseEnter(screen.getByRole('img', { name: 'question-circle' }))
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('不需要保存密码或 Cookie')
+})
