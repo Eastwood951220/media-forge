@@ -1,3 +1,4 @@
+import os
 import threading
 from datetime import timedelta
 from sqlalchemy import select
@@ -135,6 +136,13 @@ def execute_action(action_id, *, session_factory, site_factory, cipher, clock, r
                 db.commit()
                 return
             if utc(action.scheduled_at) > now:
+                return
+            if action.kind == "reply" and os.getenv("SEHUATANG_WRITES_VERIFIED") != "1":
+                # An unverified reply is not a session failure. Do not connect,
+                # record an intent, or pause unrelated daily forum visits.
+                action.status = "skipped"
+                action.safe_message = "站点回帖写入尚未验收，已跳过；每日访问不受影响"
+                db.commit()
                 return
             if account.last_operation_at and now < utc(
                 account.last_operation_at
@@ -281,6 +289,7 @@ def execute_action(action_id, *, session_factory, site_factory, cipher, clock, r
                         )
                         account.paused = True
                         account.pause_reason = result.reason
+                        account.session_status = "needs_attention"
                         db.commit()
                     ActionRepository.finish(db, action_id, token, result, clock())
         finally:

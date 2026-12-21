@@ -36,6 +36,7 @@ class Site:
 
 
 def test_unknown_submission_is_not_replayed(db_session, test_user, monkeypatch):
+    monkeypatch.setenv("SEHUATANG_WRITES_VERIFIED", "1")
     monkeypatch.setenv("FORUM_CREDENTIAL_KEY", Fernet.generate_key().decode())
     cipher = CredentialCipher.from_environment()
     a = SehuatangAccount(
@@ -132,3 +133,38 @@ def test_verification_challenge_pauses_immediately(db_session, test_user, monkey
     db_session.refresh(action)
     db_session.refresh(a)
     assert action.status == "needs_attention" and a.paused and action.attempt_count == 1
+
+
+def test_unverified_reply_skips_without_pausing_account_or_browser(
+    db_session, test_user, monkeypatch
+):
+    from sqlalchemy.orm import sessionmaker
+    monkeypatch.delenv("SEHUATANG_WRITES_VERIFIED", raising=False)
+    monkeypatch.setenv("FORUM_CREDENTIAL_KEY", Fernet.generate_key().decode())
+    account = SehuatangAccount(
+        owner_id=test_user.id, name="chrome", auth_mode="browser",
+        enabled=True, signin_enabled=False, reply_enabled=True,
+        session_status="authenticated", board_ids=["103"], reply_messages=["hello"],
+    )
+    db_session.add(account)
+    db_session.commit()
+    ensure_daily_plan(db_session, account, NOW, Random(1))
+    action = db_session.scalar(select(SehuatangAction))
+    action.scheduled_at = NOW
+    db_session.commit()
+
+    def forbidden_browser(*args):
+        raise AssertionError("unverified reply should not connect to the site")
+    execute_action(
+        action.id,
+        session_factory=sessionmaker(bind=db_session.get_bind()),
+        site_factory=forbidden_browser,
+        cipher=CredentialCipher.from_environment(),
+        clock=lambda: NOW,
+        rng=Random(1),
+    )
+    db_session.refresh(action)
+    db_session.refresh(account)
+    assert action.status == "skipped"
+    assert action.submitted_at is None and action.attempt_count == 0
+    assert not account.paused and account.session_status == "authenticated"

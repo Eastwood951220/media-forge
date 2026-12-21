@@ -49,6 +49,7 @@ export default function ConfigPage() {
     ready &&
     row.enabled &&
     row.reply_enabled &&
+    query.data?.writes_verified !== false &&
     !row.paused &&
     row.session_status === 'authenticated' &&
     row.board_ids?.length &&
@@ -161,7 +162,18 @@ export default function ConfigPage() {
                 },
               ]}
             />
-            {row?.pause_reason && <Alert type="warning" title={row.pause_reason} />}
+            {row?.paused && row.session_status === 'authenticated' ? (
+              <Alert
+                type="info"
+                title="登录已确认，自动任务仍处于暂停状态"
+                description="请点击「恢复自动任务」重新安排剩余任务。"
+              />
+            ) : row?.paused && row.pause_reason ? (
+              <Alert type="warning" title={row.pause_reason} />
+            ) : null}
+            {query.data?.writes_verified === false && (
+              <Alert type="info" title="回帖写入尚未验收，当前仅允许每日访问。" />
+            )}
             {row?.planning_note && (
               <Typography.Paragraph type="secondary">{row.planning_note}</Typography.Paragraph>
             )}
@@ -180,7 +192,7 @@ export default function ConfigPage() {
                 检测登录
               </Button>
               <Button
-                disabled={!row || !ready || !row.enabled || row.paused || busy}
+                disabled={!row || !ready || !row.enabled || !row.signin_enabled || row.paused || row.session_status !== 'authenticated' || busy}
                 onClick={() =>
                   row &&
                   void run(async () => {
@@ -210,7 +222,7 @@ export default function ConfigPage() {
                 </Button>
               </Popconfirm>
               <Button
-                disabled={!row || busy}
+                disabled={!row || busy || (row.paused && (!ready || row.session_status !== 'authenticated'))}
                 onClick={() =>
                   row && void run(() => (row.paused ? resumeAccount(row.id) : pauseAccount(row.id)))
                 }

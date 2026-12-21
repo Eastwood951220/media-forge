@@ -68,7 +68,7 @@ const BASE = '/api/sehuatang/accounts'
 // QueryClient already deduplicates inside the login scope; never share transport promises across users.
 const PRIVATE_READ = { repeatStrategy: 'none' as const, cache: false }
 export const fetchAccounts = () =>
-  request.get<{ items: AccountResponse[]; credential_key_ready: boolean; chrome_configured?: boolean }>(
+  request.get<{ items: AccountResponse[]; credential_key_ready: boolean; chrome_configured?: boolean; writes_verified?: boolean }>(
     BASE,
     undefined,
     PRIVATE_READ,

@@ -87,3 +87,33 @@ def test_browser_account_can_be_configured_without_password_or_cookie(
     )
     assert result.status_code == 200
     assert result.json()["data"]["state"] == "succeeded"
+
+
+@pytest.mark.parametrize("previous_reason", ["会话或站点访问失败，请检测登录状态", "用户暂停"])
+def test_successful_login_explains_pause_without_resuming(
+    client, auth_headers, db_session, test_user, monkeypatch, previous_reason
+):
+    from cryptography.fernet import Fernet
+    from backend.app.models.sehuatang import SehuatangAccount
+
+    monkeypatch.setenv("FORUM_CREDENTIAL_KEY", Fernet.generate_key().decode())
+    a = SehuatangAccount(
+        owner_id=test_user.id, name="Chrome", auth_mode="browser",
+        enabled=True, paused=True, pause_reason=previous_reason,
+    )
+    db_session.add(a)
+    db_session.commit()
+    monkeypatch.setenv("SEHUATANG_CHROME_ACCOUNT_ID", str(a.id))
+    monkeypatch.setenv("SEHUATANG_CHROME_CDP_URL", "http://chrome:9222")
+    monkeypatch.setattr(DockerChromeSite, "test_session", lambda self, session: (
+        setattr(session, "user_id", "42") or OperationResult("succeeded", "ok")
+    ))
+    r = client.post(f"/api/sehuatang/accounts/{a.id}/test-session", headers=auth_headers)
+    assert r.status_code == 200
+    assert "恢复自动任务" in r.json()["data"]["reason"]
+    db_session.refresh(a)
+    assert a.paused and a.session_status == "authenticated"
+    if previous_reason == "用户暂停":
+        assert a.pause_reason == previous_reason
+    else:
+        assert a.pause_reason == "登录已确认，请点击恢复自动任务"

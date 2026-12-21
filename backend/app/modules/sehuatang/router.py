@@ -132,6 +132,7 @@ def list_accounts(db: DbSession, user: CurrentUser):
             "items": [output(r, cipher, db) for r in rows],
             "credential_key_ready": cipher is not None,
             "chrome_configured": bool(os.getenv("SEHUATANG_CHROME_CDP_URL")),
+            "writes_verified": os.getenv("SEHUATANG_WRITES_VERIFIED") == "1",
         }
     )
 
@@ -173,9 +174,12 @@ def test_session(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
             session = load_session(row, cipher, site)
             row.encrypted_session = cipher.encrypt(asdict(session))
             row.session_status = "authenticated"
-            result = OperationResult(
-                "succeeded", "登录检测通过；未核实访问奖励，未回帖"
-            )
+            reason = "登录检测通过；未核实访问奖励，未回帖"
+            if row.paused:
+                if row.pause_reason != "用户暂停":
+                    row.pause_reason = "登录已确认，请点击恢复自动任务"
+                reason = "登录检测通过；自动任务仍暂停，请点击恢复自动任务"
+            result = OperationResult("succeeded", reason)
         except ChromeAttention as error:
             row.session_status = "needs_attention"
             result = OperationResult("needs_attention", str(error))
@@ -184,6 +188,8 @@ def test_session(account_id: uuid.UUID, db: DbSession, user: CurrentUser):
             result = OperationResult(
                 "needs_attention", "登录未确认，请检查凭据、网络或人工验证"
             )
+        if result.state != "succeeded" and row.paused and row.pause_reason != "用户暂停":
+            row.pause_reason = result.reason
         db.commit()
     return success(data=asdict(result))
 
