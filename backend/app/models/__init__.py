@@ -21,6 +21,8 @@ from backend.app.models.user import User
 from backend.app.models.jellyfin_sync import JellyfinSyncState
 from backend.app.models.media_linkage import MediaLinkageJob
 from backend.app.models.daily_recommendation import DailyRecommendation
+from backend.app.models.recommendation_ranking import RecommendationRankingItem
+from backend.app.models.recommendation_refresh_schedule import RecommendationRefreshSchedule
 
 __all__ = [
     "User",
@@ -43,6 +45,8 @@ __all__ = [
     "JellyfinSyncState",
     "MediaLinkageJob",
     "DailyRecommendation",
+    "RecommendationRankingItem",
+    "RecommendationRefreshSchedule",
 ]
 
 from backend.app.models.sehuatang import SehuatangAccount, SehuatangDailyPlan, SehuatangAction, SehuatangAccountLease

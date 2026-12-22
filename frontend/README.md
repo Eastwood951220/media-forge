@@ -101,7 +101,7 @@ Current route modules:
 | `/crawler/config` | `pages/crawler/config/ConfigPage.tsx` | Crawler and cookie configuration |
 | `/crawler/schedules` | `pages/crawler/schedules/ScheduleListPage.tsx` | Crawler schedule list, create/edit, and trigger history |
 | `/content/movies` | `pages/content/movies/MovieListPage.tsx` | Movie list, filters, storage sync, push actions |
-| `/content/daily-recommendations` | `pages/content/daily-recommendations/DailyRecommendationPage.tsx` | Daily JavDB recommendations with save and storage actions |
+| `/content/daily-recommendations` | `pages/content/daily-recommendations/DailyRecommendationPage.tsx` | Daily JavDB recommendations plus 热播 / TOP250 / 排行 tabs with save/storage actions and per-tab refresh schedules |
 | `/backup` | `pages/backup/BackupPage.tsx` | Manual/automatic backup and restore |
 | `/storage/config` | `pages/storage/config/StorageConfigPage.tsx` | CloudDrive2/storage target configuration |
 | `/scraping/tasks` | `pages/scraping/tasks/TaskListPage.tsx` | Scraping task list, progress, cancel/retry |

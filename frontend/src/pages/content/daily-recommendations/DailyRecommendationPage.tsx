@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { SyncOutlined } from '@ant-design/icons'
+import { SettingOutlined, SyncOutlined } from '@ant-design/icons'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Empty, Input, Pagination, Space, Spin, Switch, Typography } from 'antd'
+import { Alert, App, Button, Empty, Input, Pagination, Space, Spin, Switch, Tabs, Typography } from 'antd'
 import {
   fetchDailyRecommendations,
   refreshDailyRecommendations,
@@ -12,6 +12,7 @@ import {
   type DailyRecommendationKind,
   type DailyRecommendationListParams,
 } from '@/api/content/dailyRecommendations'
+import type { RankingTab } from '@/api/content/dailyRecommendations/rankings'
 import { queryKeys } from '@/api/queryKeys'
 import {
   DAILY_RECOMMENDATION_KINDS,
@@ -21,12 +22,14 @@ import {
   isMagnetUpdateRecommendation,
 } from './constants'
 import { RecommendationCard } from './components/RecommendationCard'
+import { RefreshScheduleConfigModal } from './components/RefreshScheduleConfigModal'
+import { RankingRecommendationTab } from './components/RankingRecommendationTab'
 import styles from './DailyRecommendationPage.module.less'
 
 type CardAction = 'save' | 'store'
 type BatchAction = 'save' | 'store'
 
-function DailyRecommendationPage() {
+function DailyRecommendationFeed() {
   const { message } = App.useApp()
   const queryClient = useQueryClient()
   const [kind, setKind] = useState<DailyRecommendationKind | undefined>(undefined)
@@ -193,7 +196,7 @@ function DailyRecommendationPage() {
   }
 
   return (
-    <div className={styles.page}>
+    <div className={styles.tabPane}>
       <div className={styles.header}>
         <div>
           <Typography.Title level={3} className={styles.heading}>
@@ -339,6 +342,60 @@ function DailyRecommendationPage() {
           />
         </div>
       )}
+    </div>
+  )
+}
+
+type ModuleTab = 'daily' | RankingTab
+
+function DailyRecommendationPage() {
+  const [activeTab, setActiveTab] = useState<ModuleTab>('daily')
+  const [scheduleConfigOpen, setScheduleConfigOpen] = useState(false)
+
+  return (
+    <div className={styles.page}>
+      <Tabs
+        className={styles.moduleTabs}
+        activeKey={activeTab}
+        onChange={(key) => setActiveTab(key as ModuleTab)}
+        tabBarExtraContent={{
+          right: (
+            <Button
+              icon={<SettingOutlined />}
+              aria-label="定时刷新配置"
+              onClick={() => setScheduleConfigOpen(true)}
+            >
+              定时刷新配置
+            </Button>
+          ),
+        }}
+        items={[
+          {
+            key: 'daily',
+            label: '每日推荐',
+            children: <DailyRecommendationFeed />,
+          },
+          {
+            key: 'playback',
+            label: '热播',
+            children: <RankingRecommendationTab tab="playback" />,
+          },
+          {
+            key: 'top250',
+            label: 'TOP250',
+            children: <RankingRecommendationTab tab="top250" />,
+          },
+          {
+            key: 'ranking',
+            label: '排行',
+            children: <RankingRecommendationTab tab="ranking" />,
+          },
+        ]}
+      />
+      <RefreshScheduleConfigModal
+        open={scheduleConfigOpen}
+        onClose={() => setScheduleConfigOpen(false)}
+      />
     </div>
   )
 }

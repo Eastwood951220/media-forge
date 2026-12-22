@@ -43,6 +43,9 @@ export const queryKeys = {
   dailyRecommendations: {
     all: () => ['dailyRecommendations'] as const,
     list: (params: object) => ['dailyRecommendations', 'list', params] as const,
+    rankingList: (params: object) =>
+      ['dailyRecommendations', 'rankings', params] as const,
+    refreshSchedules: () => ['dailyRecommendations', 'refreshSchedules'] as const,
   },
   actresses: {
     all: () => ['actresses'] as const,

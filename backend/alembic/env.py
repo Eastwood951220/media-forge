@@ -14,6 +14,8 @@ from shared.database.models.application_setting import ApplicationSetting  # noq
 from backend.app.models.crawl_run import CrawlRun, CrawlRunDetailTask  # noqa: F401
 from backend.app.models.crawl_task import CrawlTask, CrawlTaskUrl  # noqa: F401
 from backend.app.models.daily_recommendation import DailyRecommendation  # noqa: F401
+from backend.app.models.recommendation_ranking import RecommendationRankingItem  # noqa: F401
+from backend.app.models.recommendation_refresh_schedule import RecommendationRefreshSchedule  # noqa: F401
 from backend.app.models.user import User  # noqa: F401
 from shared.database.models.content import Movie, MovieMagnet, MovieFilter  # noqa: F401
 from shared.database.models.base import Base

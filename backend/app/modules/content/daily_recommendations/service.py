@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.cache import cache_key, delete_prefix, read_json, write_json
 from backend.app.models.daily_recommendation import DailyRecommendation
+from backend.app.models.recommendation_ranking import RecommendationRankingItem
 from backend.app.modules.content.movies.persistence import upsert_movie_with_magnets
 from backend.app.modules.content.daily_recommendations.task_assignment import (
     ensure_default_task,
@@ -38,6 +39,7 @@ TZ = ZoneInfo("Asia/Shanghai")
 
 RECOMMENDATION_RETENTION_DAYS = 3
 DAILY_RECOMMENDATION_LIST_CACHE_TTL_SECONDS = 300
+RANKING_LIST_CACHE_TTL_SECONDS = 300
 
 DAILY_RECOMMENDATION_KINDS = (
     "today_new",
@@ -63,6 +65,19 @@ _TAG_LABELS.update({label: label for label in DAILY_RECOMMENDATION_LABEL_TEXTS})
 
 _refresh_lock = threading.Lock()
 _LIST_CACHE_PREFIX = cache_key("daily-recommendations", "list")
+_RANKING_LIST_CACHE_PREFIX = cache_key("daily-recommendations", "rankings", "list")
+_ranking_refresh_locks: dict[tuple[str, str], threading.Lock] = {}
+_ranking_refresh_locks_guard = threading.Lock()
+
+RANKING_TABS = ("playback", "top250", "ranking")
+RANKING_PERIODS = ("daily", "weekly", "monthly")
+RANKING_CATEGORIES = ("censored", "uncensored", "western", "fc2")
+TOP250_MIN_YEAR = 2008
+_RANKING_TAB_LABELS = {
+    "playback": "热播榜",
+    "top250": "TOP250",
+    "ranking": "排行榜",
+}
 
 
 class RecommendationRefreshInProgress(RuntimeError):
@@ -99,6 +114,29 @@ def _list_cache_key(
 def invalidate_daily_recommendations_cache() -> None:
     """Drop cached daily recommendation list responses after any data change."""
     delete_prefix(_LIST_CACHE_PREFIX)
+    delete_prefix(_RANKING_LIST_CACHE_PREFIX)
+
+
+def _ranking_list_cache_key(
+    *,
+    tab: str,
+    filter_key: str,
+    keyword: str | None,
+    page: int,
+    limit: int,
+) -> str:
+    normalized_keyword = (keyword or "").strip().casefold()
+    return cache_key(
+        "daily-recommendations",
+        "rankings",
+        "list",
+        "v1",
+        tab,
+        filter_key,
+        quote(normalized_keyword, safe="") or "all",
+        page,
+        limit,
+    )
 
 
 def local_today(now: datetime | None = None) -> date:
@@ -110,6 +148,61 @@ def local_today(now: datetime | None = None) -> date:
 
 def is_refresh_in_progress() -> bool:
     return _refresh_lock.locked()
+
+
+def _ranking_lock_for(tab: str, filter_key: str) -> threading.Lock:
+    key = (tab, filter_key)
+    with _ranking_refresh_locks_guard:
+        lock = _ranking_refresh_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _ranking_refresh_locks[key] = lock
+        return lock
+
+
+def normalize_ranking_filter(
+    *,
+    tab: str,
+    period: str | None = None,
+    category: str | None = None,
+    year: int | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Validate ranking tab filters and return a stable per-filter cache key."""
+    if tab not in RANKING_TABS:
+        raise ValueError(f"不支持的榜单类型: {tab}")
+
+    if tab == "playback":
+        selected_period = period or "daily"
+        if selected_period not in RANKING_PERIODS:
+            raise ValueError(f"不支持的榜单周期: {selected_period}")
+        return selected_period, {"period": selected_period, "category": None, "year": None}
+
+    if tab == "top250":
+        if year is None or year == "":
+            return "all", {"period": None, "category": None, "year": None}
+        try:
+            selected_year = int(year)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"不支持的 TOP250 年份: {year}") from exc
+        if selected_year < TOP250_MIN_YEAR or selected_year > local_today().year:
+            raise ValueError(f"不支持的 TOP250 年份: {year}")
+        return f"year:{selected_year}", {
+            "period": None,
+            "category": None,
+            "year": selected_year,
+        }
+
+    selected_period = period or "daily"
+    if selected_period not in RANKING_PERIODS:
+        raise ValueError(f"不支持的榜单周期: {selected_period}")
+    selected_category = category or "censored"
+    if selected_category not in RANKING_CATEGORIES:
+        raise ValueError(f"不支持的排行榜类型: {selected_category}")
+    return f"{selected_category}:{selected_period}", {
+        "period": selected_period,
+        "category": selected_category,
+        "year": None,
+    }
 
 
 def _parse_date(value: Any) -> date | None:
@@ -184,13 +277,20 @@ def _matches_kind(labels: list[str], kind: str) -> bool:
 
 
 def serialize_daily_recommendation(row: DailyRecommendation, *, labels: list[str] | None = None) -> dict[str, Any]:
+    raw_labels = list(getattr(row, "labels", None) or [])
     labels = labels if labels is not None else [
-        label for label in (row.labels or []) if label in DAILY_RECOMMENDATION_LABEL_TEXTS
+        label for label in raw_labels if label in DAILY_RECOMMENDATION_LABEL_TEXTS
     ]
     label_texts = [DAILY_RECOMMENDATION_LABEL_TEXTS[label] for label in labels]
-    tags = [tag for tag in (row.tags or []) if isinstance(tag, str) and tag.replace("種", "种") not in _TAG_LABELS]
+    tags = [tag for tag in (getattr(row, "tags", None) or []) if isinstance(tag, str) and tag.replace("種", "种") not in _TAG_LABELS]
     tags = list(dict.fromkeys([*tags, *label_texts]))
-    return {
+    position = int(getattr(row, "position", 0) or 0)
+    fetched_date = getattr(row, "fetched_date", None)
+    if fetched_date is None:
+        refreshed_at = getattr(row, "refreshed_at", None)
+        fetched_date = refreshed_at.date() if isinstance(refreshed_at, datetime) else None
+    event_date = getattr(row, "event_date", None) or fetched_date
+    payload = {
         "id": str(row.id),
         "source_key": row.source_key,
         "source_url": row.source_url,
@@ -203,10 +303,10 @@ def serialize_daily_recommendation(row: DailyRecommendation, *, labels: list[str
         "tags": tags,
         "labels": labels,
         "label_texts": label_texts,
-        "event_date": _iso(row.event_date),
-        "fetched_date": _iso(row.fetched_date),
+        "event_date": _iso(event_date),
+        "fetched_date": _iso(fetched_date),
         "page_number": int(row.page_number or 1),
-        "position": int(row.position or 0),
+        "position": position,
         "saved": row.movie_id is not None,
         "movie_id": str(row.movie_id) if row.movie_id else None,
         "saved_at": _iso(row.saved_at),
@@ -214,6 +314,10 @@ def serialize_daily_recommendation(row: DailyRecommendation, *, labels: list[str
         "created_at": _iso(row.created_at),
         "updated_at": _iso(row.updated_at),
     }
+    if hasattr(row, "tab"):
+        payload["rank"] = position
+        payload["tab"] = row.tab
+    return payload
 
 
 def rollover_recommendations(
@@ -587,6 +691,290 @@ def list_daily_recommendations(
     return _match_list_movies(db, result)
 
 
+def _normalize_ranking_item(
+    item: dict[str, Any],
+    *,
+    refreshed_at: datetime,
+) -> dict[str, Any] | None:
+    source_url = str(item.get("source_url") or "").strip()
+    source_key = str(item.get("source_key") or source_url).strip()
+    if not source_url or not source_key:
+        return None
+    tags = [
+        str(tag).strip()
+        for tag in (item.get("tags") or [])
+        if isinstance(tag, str) and str(tag).strip()
+    ]
+    return {
+        "source_key": source_key,
+        "source_url": source_url,
+        "code": str(item.get("code") or "").strip(),
+        "title": str(item.get("title") or "").strip(),
+        "cover": str(item.get("cover") or "").strip(),
+        "rating": _parse_rating(item.get("rating")),
+        "rating_count": _int_value(item.get("rating_count"), 0),
+        "release_date": _parse_date(item.get("release_date")),
+        "tags": list(dict.fromkeys(tags)),
+        "page_number": max(1, _int_value(item.get("page_number"), 1)),
+        "position": max(0, _int_value(item.get("position"), 0)),
+        "refreshed_at": refreshed_at,
+    }
+
+
+def _refresh_ranking_locked(
+    db: Session,
+    *,
+    tab: str,
+    filter_key: str,
+    period: str | None,
+    category: str | None,
+    year: int | None,
+    spider: Any,
+    max_pages: int | None,
+    page_delay_seconds: float,
+) -> dict[str, Any]:
+    label = _RANKING_TAB_LABELS[tab]
+    collect_kwargs: dict[str, Any] = {
+        "tab": tab,
+        "period": period or "daily",
+        "category": category or "censored",
+        "year": year,
+        "page_delay_seconds": page_delay_seconds,
+    }
+    if max_pages is not None:
+        collect_kwargs["max_pages"] = max_pages
+    try:
+        crawl_result = spider.collect_ranking_recommendations(**collect_kwargs)
+    except Exception as exc:
+        raise RecommendationFetchError(f"获取 JavDB {label}失败: {exc}") from exc
+
+    raw_items = crawl_result.get("items") if isinstance(crawl_result, dict) else []
+    pages_fetched = _int_value(
+        crawl_result.get("pages_fetched") if isinstance(crawl_result, dict) else 0,
+        0,
+    )
+    refreshed_at = datetime.now(TZ)
+    documents: list[dict[str, Any]] = []
+    seen_sources: set[str] = set()
+    for index, item in enumerate(raw_items or [], 1):
+        if not isinstance(item, dict):
+            continue
+        document = _normalize_ranking_item(item, refreshed_at=refreshed_at)
+        if document is None:
+            continue
+        if document["position"] <= 0:
+            document["position"] = index
+        if document["source_key"] in seen_sources:
+            continue
+        seen_sources.add(document["source_key"])
+        documents.append(document)
+
+    try:
+        existing_rows = db.scalars(
+            select(RecommendationRankingItem).where(
+                RecommendationRankingItem.tab == tab,
+                RecommendationRankingItem.filter_key == filter_key,
+            )
+        ).all()
+        existing_map = {row.source_key: row for row in existing_rows}
+        codes = {doc["code"] for doc in documents if doc["code"]}
+        urls = {doc["source_url"] for doc in documents if doc["source_url"]}
+        movie_by_code, movie_by_url = _linked_movies(db, codes, urls)
+        seen_documents: set[str] = set()
+
+        for index, document in enumerate(documents, 1):
+            source_key = document["source_key"]
+            seen_documents.add(source_key)
+            row = existing_map.get(source_key)
+            if row is None:
+                row = RecommendationRankingItem(
+                    tab=tab,
+                    filter_key=filter_key,
+                    source_key=source_key,
+                    position=document["position"] or index,
+                )
+                db.add(row)
+                existing_map[source_key] = row
+            if row.movie_id is None:
+                row.movie_id = movie_by_code.get(document["code"]) or movie_by_url.get(
+                    document["source_url"]
+                )
+
+            row.source_url = document["source_url"]
+            row.code = document["code"]
+            row.title = document["title"]
+            row.cover = document["cover"]
+            row.rating = document["rating"]
+            row.rating_count = document["rating_count"]
+            row.release_date = document["release_date"]
+            row.tags = document["tags"]
+            row.page_number = document["page_number"]
+            row.position = document["position"] or index
+            row.refreshed_at = document["refreshed_at"]
+
+        stale_ids = [
+            row.id
+            for source_key, row in existing_map.items()
+            if source_key not in seen_documents and row in existing_rows
+        ]
+        if stale_ids:
+            db.query(RecommendationRankingItem).filter(
+                RecommendationRankingItem.id.in_(stale_ids)
+            ).delete(synchronize_session=False)
+
+        db.commit()
+        delete_prefix(_RANKING_LIST_CACHE_PREFIX)
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "count": len(documents),
+        "pages_fetched": pages_fetched,
+        "last_refreshed_at": refreshed_at.isoformat(),
+        "tab": tab,
+    }
+
+
+def refresh_ranking_recommendations(
+    db: Session,
+    *,
+    tab: str,
+    period: str | None = None,
+    category: str | None = None,
+    year: int | None = None,
+    spider: Any = None,
+    max_pages: int | None = None,
+    page_delay_seconds: float = 0.3,
+    wait_for_lock: bool = False,
+    wait_seconds: float = 45.0,
+) -> dict[str, Any]:
+    """Fetch one ranking tab/filter from JavDB and atomically replace its snapshot."""
+    filter_key, normalized = normalize_ranking_filter(
+        tab=tab,
+        period=period,
+        category=category,
+        year=year,
+    )
+    label = _RANKING_TAB_LABELS[tab]
+    lock = _ranking_lock_for(tab, filter_key)
+    if wait_for_lock:
+        acquired = lock.acquire(timeout=wait_seconds)
+    else:
+        acquired = lock.acquire(blocking=False)
+    if not acquired:
+        raise RecommendationRefreshInProgress(f"{label}正在刷新，请稍后再试")
+    try:
+        active_spider = spider or JavdbSpider(build_site_fetcher("javdb"))
+        return _refresh_ranking_locked(
+            db,
+            tab=tab,
+            filter_key=filter_key,
+            period=normalized["period"],
+            category=normalized["category"],
+            year=normalized["year"],
+            spider=active_spider,
+            max_pages=max_pages,
+            page_delay_seconds=page_delay_seconds,
+        )
+    finally:
+        lock.release()
+
+
+def list_ranking_recommendations(
+    db: Session,
+    *,
+    tab: str,
+    period: str | None = None,
+    category: str | None = None,
+    year: int | None = None,
+    keyword: str | None = None,
+    page: int = 1,
+    limit: int = 24,
+    spider: Any = None,
+    auto_refresh: bool = True,
+    max_pages: int | None = None,
+    page_delay_seconds: float = 0.3,
+) -> dict[str, Any]:
+    filter_key, _normalized = normalize_ranking_filter(
+        tab=tab,
+        period=period,
+        category=category,
+        year=year,
+    )
+    safe_page = max(1, page)
+    safe_limit = max(1, limit)
+    cache_key_value = _ranking_list_cache_key(
+        tab=tab,
+        filter_key=filter_key,
+        keyword=keyword,
+        page=safe_page,
+        limit=safe_limit,
+    )
+    cached = read_json(cache_key_value)
+    if cached is not None:
+        return _match_list_movies(db, cached)
+
+    def load_rows() -> list[RecommendationRankingItem]:
+        return list(
+            db.scalars(
+                select(RecommendationRankingItem)
+                .where(
+                    RecommendationRankingItem.tab == tab,
+                    RecommendationRankingItem.filter_key == filter_key,
+                )
+                .order_by(
+                    RecommendationRankingItem.position.asc(),
+                    RecommendationRankingItem.id.asc(),
+                )
+            ).all()
+        )
+
+    rows = load_rows()
+    if not rows and auto_refresh:
+        refresh_ranking_recommendations(
+            db,
+            tab=tab,
+            period=period,
+            category=category,
+            year=year,
+            spider=spider,
+            max_pages=max_pages,
+            page_delay_seconds=page_delay_seconds,
+            wait_for_lock=True,
+        )
+        rows = load_rows()
+
+    refreshed = max(
+        (row.refreshed_at for row in rows if row.refreshed_at is not None),
+        default=None,
+    )
+    needle = (keyword or "").strip().casefold()
+    filtered = [
+        row
+        for row in rows
+        if not needle or needle in f"{row.title or ''} {row.code or ''}".casefold()
+    ]
+    start = (safe_page - 1) * safe_limit
+    page_rows = filtered[start : start + safe_limit]
+    result = {
+        "rows": [serialize_daily_recommendation(row) for row in page_rows],
+        "total": len(filtered),
+        "all_total": len(rows),
+        "page": safe_page,
+        "limit": safe_limit,
+        "last_refreshed_at": _iso(refreshed),
+        "tab": tab,
+    }
+    if rows:
+        write_json(
+            cache_key_value,
+            result,
+            ttl_seconds=RANKING_LIST_CACHE_TTL_SECONDS,
+        )
+    return _match_list_movies(db, result)
+
+
 def _fetch_recommendation_movie_detail(spider: Any, row: DailyRecommendation) -> dict[str, Any]:
     try:
         page = spider.fetch(row.source_url)
@@ -624,18 +1012,31 @@ def _build_movie_document(row: DailyRecommendation, detail: dict[str, Any]) -> d
 def _load_rows_in_order(
     db: Session,
     ids: list[uuid.UUID],
-) -> list[DailyRecommendation]:
+) -> list[DailyRecommendation | RecommendationRankingItem]:
     unique_ids = list(dict.fromkeys(ids))
     if not unique_ids:
         raise ValueError("请选择推荐条目")
-    rows = db.scalars(
+    daily_rows = db.scalars(
         select(DailyRecommendation).where(DailyRecommendation.id.in_(unique_ids))
     ).all()
-    by_id = {row.id: row for row in rows}
+    ranking_rows = db.scalars(
+        select(RecommendationRankingItem).where(
+            RecommendationRankingItem.id.in_(unique_ids)
+        )
+    ).all()
+    by_id = {row.id: row for row in [*daily_rows, *ranking_rows]}
     if len(by_id) != len(unique_ids):
         raise LookupError("推荐条目不存在或已过期")
     return [by_id[row_id] for row_id in unique_ids]
 
+
+def _labels_for_row(
+    row: DailyRecommendation | RecommendationRankingItem,
+    current_day: date,
+) -> list[str]:
+    if isinstance(row, DailyRecommendation):
+        return list(row.labels or _labels_for_day(row, current_day))
+    return []
 
 
 def queue_recommendation_magnet_refresh(db: Session, *, ids: list[uuid.UUID], user_id: uuid.UUID):
@@ -667,6 +1068,7 @@ def save_daily_recommendations(
     now = datetime.now(TZ)
     matchable_tasks = load_matchable_tasks(db, user_id)
     default_task = None
+    current_day = local_today(now)
 
     try:
         for row in rows:
@@ -681,7 +1083,7 @@ def save_daily_recommendations(
                 and row.movie_id is not None
                 and any(
                     label in _MAGNET_UPDATE_LABELS
-                    for label in (row.labels or _labels_for_day(row, local_today(now)))
+                    for label in _labels_for_row(row, current_day)
                 )
             )
 

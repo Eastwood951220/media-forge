@@ -13,6 +13,21 @@
   min-height: 0;
 }
 
+.moduleTabs {
+  min-width: 0;
+}
+
+.moduleTabs :global(.ant-tabs-nav) {
+  margin-bottom: 18px;
+}
+
+.tabPane {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+}
+
 :global(:root[data-theme="dark"]) .page {
   --recommendation-card-bg: #17181d;
   --recommendation-card-border: #2c2f3a;
@@ -55,6 +70,26 @@
 
 .kindFilters {
   flex: 1 1 auto;
+}
+
+.rankingFilters {
+  flex: 1 1 auto;
+}
+
+.filterGroup {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.yearFilter {
+  display: inline-flex;
+  align-items: center;
+}
+
+.yearSelect {
+  width: 112px;
 }
 
 .kindCount {
@@ -158,6 +193,79 @@
   border-radius: 6px;
   background: rgb(255 255 255 / 92%);
   box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+}
+
+.rankBadge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(15 23 42 / 82%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+}
+
+.scheduleIntro {
+  margin-bottom: 14px !important;
+}
+
+.scheduleList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scheduleRow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--recommendation-card-border);
+  border-radius: 10px;
+  background: var(--recommendation-card-bg);
+}
+
+.scheduleHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.scheduleHint {
+  margin-top: 3px;
+  color: var(--recommendation-card-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.scheduleControls {
+  width: 100%;
+}
+
+.scheduleTime {
+  width: 128px;
+}
+
+.scheduleMeta {
+  color: var(--recommendation-card-muted);
+  font-size: 12px;
+  line-height: 18px;
+  word-break: break-word;
+}
+
+.scheduleRetry {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  cursor: pointer;
 }
 
 .coverFallback {

@@ -32,6 +32,8 @@ export interface DailyRecommendation {
   storage_task_id: string | null
   created_at: string | null
   updated_at: string | null
+  rank?: number
+  tab?: RankingTab
 }
 
 export interface DailyRecommendationListParams {
@@ -80,4 +82,49 @@ export interface DailyRecommendationStorageTask {
 export interface DailyRecommendationSaveAndStoreResponse
   extends DailyRecommendationSaveResponse {
   storage_task: DailyRecommendationStorageTask | null
+}
+
+export type RankingTab = 'playback' | 'top250' | 'ranking'
+
+export type RankingPeriod = 'daily' | 'weekly' | 'monthly'
+
+export type RankingCategory = 'censored' | 'uncensored' | 'western' | 'fc2'
+
+export interface RankingRecommendation extends DailyRecommendation {
+  rank: number
+  tab: RankingTab
+}
+
+export interface RankingRecommendationListParams {
+  tab: RankingTab
+  period?: RankingPeriod
+  category?: RankingCategory
+  year?: number
+  keyword?: string
+  page: number
+  limit: number
+}
+
+export interface RankingRecommendationListResponse {
+  rows: RankingRecommendation[]
+  total: number
+  all_total?: number
+  page: number
+  limit: number
+  last_refreshed_at: string | null
+  tab: RankingTab
+}
+
+export interface RankingRecommendationRefreshParams {
+  tab: RankingTab
+  period?: RankingPeriod
+  category?: RankingCategory
+  year?: number
+}
+
+export interface RankingRecommendationRefreshResponse {
+  count: number
+  pages_fetched: number
+  last_refreshed_at: string
+  tab: RankingTab
 }

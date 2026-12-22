@@ -247,75 +247,169 @@ def _normalize_daily_tag_text(value: str) -> str:
     return _DAILY_TAG_TEXT_MAP.get(text, text)
 
 
+_RANK_TEXT_RE = re.compile(r"^\s*(?:TOP\s*)?#?\s*(\d+)\s*$", re.IGNORECASE)
+
+
+def _parse_movie_list_card(
+    node,
+    *,
+    source_page: int,
+    fallback_position: int,
+) -> dict[str, Any] | None:
+    anchor = node.css("a.box") or node.css("a[href]") or node
+    href = _first_text(anchor, ["::attr(href)", "a::attr(href)"])
+    if not href:
+        return None
+
+    raw_rank_text = _first_text(
+        node,
+        [".top250-rank-badge::text", ".rank::text", ".tag.is-dark::text"],
+    )
+    rank_match = _RANK_TEXT_RE.match(raw_rank_text)
+    normalized_rank_text = str(clean_text(raw_rank_text or ""))
+
+    raw_tags = _all_text(anchor, ".tags .tag::text") or _all_text(anchor, ".tag::text")
+    labels: list[str] = []
+    tags: list[str] = []
+    for raw_tag in raw_tags:
+        normalized_tag = _normalize_daily_tag_text(raw_tag)
+        if normalized_rank_text and str(clean_text(raw_tag)) == normalized_rank_text:
+            continue
+        if normalized_tag and normalized_tag not in tags:
+            tags.append(normalized_tag)
+        label = DAILY_LABEL_MAP.get(raw_tag) or DAILY_LABEL_MAP.get(normalized_tag)
+        if label and label not in labels:
+            labels.append(label)
+
+    code = _first_text(anchor, [".video-title strong::text", "strong::text"])
+    title = _first_text(anchor, ["::attr(title)"])
+    if not title:
+        title = _first_text(
+            anchor,
+            [".video-title::text", ".video-title strong::text", "strong::text"],
+        )
+    if code and title and code not in title:
+        title = f"{code} {title}"
+
+    cover = _first_text(
+        anchor,
+        ["img::attr(src)", "img::attr(data-src)", "img::attr(data-original)"],
+    )
+    score_text = _first_text(anchor, [".score .value::text", ".score::text"])
+    rating_match = re.search(r"([\d.]+)\s*分", score_text) or re.search(r"([\d.]+)", score_text)
+    rating = 0.0
+    if rating_match:
+        try:
+            rating = float(rating_match.group(1))
+        except ValueError:
+            rating = 0.0
+    rating_count_match = re.search(r"(\d+)\s*人", score_text)
+    rating_count = int(rating_count_match.group(1)) if rating_count_match else 0
+    meta_text = " ".join(
+        [*_all_text(anchor, ".meta::text"), *_all_text(anchor, ".time::text")]
+    )
+    release_match = re.search(r"\d{4}-\d{2}-\d{2}", meta_text)
+
+    source_url = build_detail_url(href)
+    position = int(rank_match.group(1)) if rank_match else max(0, fallback_position)
+    return {
+        "source_key": source_url,
+        "source_url": source_url,
+        "code": code,
+        "title": title,
+        "cover": cover,
+        "rating": rating,
+        "rating_count": rating_count,
+        "release_date": release_match.group(0) if release_match else "",
+        "tags": tags,
+        "labels": labels,
+        "page_number": source_page,
+        "position": position,
+    }
+
+
 def parse_daily_recommendations_page(page, source_page: int) -> list[dict]:
     """Parse JavDB homepage cards carrying one of the four daily labels."""
     items: list[dict] = []
 
     for node in page.css("div.movie-list div.item") or page.css("div.item"):
-        anchor = node.css("a.box") or node.css("a") or node
-        href = _first_text(anchor, ["::attr(href)", "a::attr(href)"])
-        if not href:
-            continue
-
-        raw_tags = _all_text(anchor, ".tags .tag::text")
-        if not raw_tags:
-            raw_tags = _all_text(anchor, ".tag::text")
-
-        labels: list[str] = []
-        tags: list[str] = []
-        for raw_tag in raw_tags:
-            normalized_tag = _normalize_daily_tag_text(raw_tag)
-            if normalized_tag and normalized_tag not in tags:
-                tags.append(normalized_tag)
-            label = DAILY_LABEL_MAP.get(raw_tag) or DAILY_LABEL_MAP.get(normalized_tag)
-            if label and label not in labels:
-                labels.append(label)
-
-        if not labels:
-            continue
-
-        code = _first_text(anchor, [".video-title strong::text", "strong::text"])
-        title = _first_text(anchor, ["::attr(title)"])
-        if not title:
-            title = _first_text(anchor, [".video-title::text", ".video-title strong::text", "strong::text"])
-        if code and title and code not in title:
-            title = f"{code} {title}"
-
-        cover = _first_text(
-            anchor,
-            ["img::attr(src)", "img::attr(data-src)", "img::attr(data-original)"],
+        parsed = _parse_movie_list_card(
+            node,
+            source_page=source_page,
+            fallback_position=0,
         )
-        score_text = _first_text(anchor, [".score .value::text", ".score::text"])
-        rating_match = re.search(r"([\d.]+)\s*分", score_text) or re.search(r"([\d.]+)", score_text)
-        rating = 0.0
-        if rating_match:
-            try:
-                rating = float(rating_match.group(1))
-            except ValueError:
-                rating = 0.0
-        rating_count_match = re.search(r"(\d+)\s*人", score_text)
-        rating_count = int(rating_count_match.group(1)) if rating_count_match else 0
-        release_match = re.search(r"\d{4}-\d{2}-\d{2}", _first_text(anchor, [".meta::text"]))
-
-        source_url = build_detail_url(href)
-        items.append(
-            {
-                "source_key": source_url,
-                "source_url": source_url,
-                "code": code,
-                "title": title,
-                "cover": cover,
-                "rating": rating,
-                "rating_count": rating_count,
-                "release_date": release_match.group(0) if release_match else "",
-                "tags": tags,
-                "labels": labels,
-                "page_number": source_page,
-                "position": 0,
-            }
-        )
+        if parsed is None or not parsed["labels"]:
+            continue
+        parsed["position"] = 0
+        items.append(parsed)
 
     return items
+
+
+def parse_ranking_recommendations_page(
+    page,
+    source_page: int,
+    start_position: int = 0,
+) -> list[dict]:
+    """Parse the native JavDB ranking cards shared by playback/top/ranking pages."""
+    items: list[dict] = []
+    for index, node in enumerate(
+        page.css("div.movie-list div.item") or page.css("div.item")
+    ):
+        parsed = _parse_movie_list_card(
+            node,
+            source_page=source_page,
+            fallback_position=start_position + index + 1,
+        )
+        if parsed is None:
+            continue
+        parsed["labels"] = []
+        items.append(parsed)
+    return items
+
+
+def is_ranking_access_denied(page) -> bool:
+    """Detect JavDB login/plan gates returned as page content or redirect scripts."""
+    html = str(getattr(page, "html_content", "") or "")
+    if re.search(r"window\.location\.href\s*=\s*['\"]/(?:login|plans)\b", html, re.IGNORECASE):
+        return True
+
+    page_url = str(getattr(page, "url", "") or "")
+    if page_url and not re.search(r"/rankings/(?:playback|top|movies)\b", page_url):
+        if re.search(r"/(?:login|plans)\b", page_url):
+            return True
+
+    try:
+        title = " ".join(page.css("title::text").getall())
+        has_movies = bool(page.css(".movie-list .item") or page.css("a[href^='/v/']"))
+        if not has_movies and any(key in title for key in ("登入", "登录", "Login")):
+            return True
+        if not has_movies and page.css("input[type='password']"):
+            return True
+        if (
+            not has_movies
+            and not page.css(".movie-list")
+            and not page.css(".empty-message")
+        ):
+            haystack = f"{title} {html}".lower()
+            if any(
+                keyword in haystack
+                for keyword in (
+                    "vip",
+                    "會員",
+                    "会员",
+                    "訂閱",
+                    "订阅",
+                    "升級",
+                    "升级",
+                    "/plans",
+                    "/login",
+                )
+            ):
+                return True
+    except Exception:
+        return False
+    return False
 
 
 def _parse_detail_title_metadata(page) -> tuple[str, str]:

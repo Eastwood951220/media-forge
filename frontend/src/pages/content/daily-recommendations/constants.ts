@@ -3,6 +3,9 @@ import type {
   DailyRecommendation,
   DailyRecommendationKind,
   DailyRecommendationLabel,
+  RankingCategory,
+  RankingPeriod,
+  RankingTab,
 } from '@/api/content/dailyRecommendations/types'
 
 export const DAILY_RECOMMENDATION_KINDS: DailyRecommendationKind[] = [
@@ -64,3 +67,37 @@ export function isMagnetUpdateRecommendation(
 ): boolean {
   return row.saved
 }
+
+export const RANKING_TAB_META: Record<
+  RankingTab,
+  { label: string; title: string; description: string }
+> = {
+  playback: {
+    label: '热播',
+    title: '热播',
+    description: '同步 JavDB 热播榜，按日榜、周榜、月榜查看当前热门影片。',
+  },
+  top250: {
+    label: 'TOP250',
+    title: 'TOP250',
+    description: '同步 JavDB TOP250 榜单，可按年份筛选查看高分影片。',
+  },
+  ranking: {
+    label: '排行',
+    title: '排行',
+    description: '同步 JavDB 有码、无码、欧美、FC2 的日榜、周榜与月榜。',
+  },
+}
+
+export const RANKING_PERIOD_OPTIONS: { value: RankingPeriod; label: string }[] = [
+  { value: 'daily', label: '日榜' },
+  { value: 'weekly', label: '周榜' },
+  { value: 'monthly', label: '月榜' },
+]
+
+export const RANKING_CATEGORY_OPTIONS: { value: RankingCategory; label: string }[] = [
+  { value: 'censored', label: '有码' },
+  { value: 'uncensored', label: '无码' },
+  { value: 'western', label: '欧美' },
+  { value: 'fc2', label: 'FC2' },
+]

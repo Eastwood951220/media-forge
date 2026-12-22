@@ -79,14 +79,23 @@ def test_ensure_today_skips_refresh_when_today_labels_exist(monkeypatch, db_sess
     assert called == []
 
 
-def test_start_schedules_midnight_rollover_and_hourly_refresh(monkeypatch) -> None:
-    jobs: list[dict] = []
+def test_start_schedules_rollover_and_configured_tab_refresh_jobs(monkeypatch) -> None:
+    monkeypatch.setattr(scheduler_module, "get_session_factory", lambda: TestingSessionLocal)
 
     class FakeScheduler:
         running = False
 
+        def __init__(self) -> None:
+            self.jobs: dict[str, dict] = {}
+
         def add_job(self, func, trigger, **kwargs):
-            jobs.append({"func": func, "trigger": trigger, **kwargs})
+            self.jobs[kwargs["id"]] = {"func": func, "trigger": trigger, **kwargs}
+
+        def get_jobs(self):
+            return list(self.jobs.values())
+
+        def remove_job(self, job_id):
+            self.jobs.pop(job_id, None)
 
         def start(self):
             self.running = True
@@ -94,29 +103,22 @@ def test_start_schedules_midnight_rollover_and_hourly_refresh(monkeypatch) -> No
         def shutdown(self, wait=False):
             self.running = False
 
+    fake_background = FakeScheduler()
     monkeypatch.setattr(
         scheduler_module,
         "BackgroundScheduler",
-        lambda timezone=None: FakeScheduler(),
+        lambda timezone=None: fake_background,
     )
 
     scheduler = DailyRecommendationScheduler()
     scheduler.start()
 
-    rollover_jobs = [
-        job for job in jobs
-        if job["trigger"] == "cron" and job.get("hour") == 0 and job.get("minute") == 0
-    ]
-    hourly_jobs = [
-        job for job in jobs
-        if job["trigger"] == "cron" and job.get("minute") == 15 and "hour" not in job
-    ]
-    early_retry_jobs = [
-        job for job in jobs
-        if job["trigger"] == "cron" and job.get("hour") == 0 and job.get("minute") == "10,20,30"
-    ]
-    startup_jobs = [job for job in jobs if job["trigger"] == "date"]
-    assert len(rollover_jobs) == 1
-    assert len(hourly_jobs) == 1
-    assert len(early_retry_jobs) == 1
-    assert len(startup_jobs) == 1
+    jobs = fake_background.jobs
+    assert "daily-recommendation-rollover" in jobs
+    assert jobs["daily-recommendation-rollover"]["trigger"] == "cron"
+    assert "recommendation-refresh:daily" in jobs
+    daily_job = jobs["recommendation-refresh:daily"]
+    assert daily_job["trigger"].fields[5].__str__() == "0"
+    assert daily_job["trigger"].fields[6].__str__() == "15"
+    assert "daily-recommendation-startup" in jobs
+    assert jobs["daily-recommendation-startup"]["trigger"] == "date"

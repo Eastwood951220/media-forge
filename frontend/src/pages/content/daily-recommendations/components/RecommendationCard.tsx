@@ -64,6 +64,11 @@ export function RecommendationCard({
           onClick={(event) => event.stopPropagation()}
           onChange={(event) => onSelect(row.id, event.target.checked)}
         />
+        {typeof row.rank === 'number' && row.rank > 0 && (
+          <span className={styles.rankBadge} aria-label={`榜单第 ${row.rank} 名`}>
+            #{row.rank}
+          </span>
+        )}
       </div>
       <div className={styles.cardBody}>
         <a

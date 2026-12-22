@@ -16,9 +16,15 @@ from scraper.spiders.javdb.javdb_constants import (
 from scraper.spiders.javdb.javdb_parser import (
     parse_daily_recommendations_page,
     parse_detail_page,
+    parse_ranking_recommendations_page,
     parse_search_page,
+    is_ranking_access_denied,
 )
-from scraper.spiders.javdb.javdb_urls import build_daily_page_url, build_task_page_url
+from scraper.spiders.javdb.javdb_urls import (
+    build_daily_page_url,
+    build_ranking_page_url,
+    build_task_page_url,
+)
 from scraper.tasks.task_schema import CrawlTask, CrawlTaskUrlEntry
 
 
@@ -293,6 +299,91 @@ class JavdbSpider(BaseSpider):
                 items.append(item)
 
             if page_no < max_pages and page_delay_seconds > 0:
+                time.sleep(float(page_delay_seconds))
+
+        return {
+            "items": items,
+            "pages_fetched": pages_fetched,
+            "stop_reason": stop_reason,
+        }
+
+    def collect_ranking_recommendations(
+        self,
+        *,
+        tab: str,
+        period: str = "daily",
+        category: str = "censored",
+        year: int | None = None,
+        home_url: str | None = None,
+        max_pages: int | None = None,
+        page_delay_seconds: float = 0.3,
+        stop_check=None,
+        log_callback=None,
+    ) -> dict:
+        """Collect native JavDB ranking cards for playback, TOP250, or category rankings."""
+        default_pages = {"playback": 1, "top250": 8, "ranking": 1}
+        if tab not in default_pages:
+            raise ValueError(f"不支持的榜单类型: {tab}")
+        page_limit = max(1, int(max_pages or default_pages[tab]))
+        label = {"playback": "热播榜", "top250": "TOP250", "ranking": "排行榜"}[tab]
+        items: list[dict] = []
+        seen_urls: set[str] = set()
+        pages_fetched = 0
+        stop_reason = "max_pages"
+
+        for page_no in range(1, page_limit + 1):
+            if stop_check and stop_check():
+                stop_reason = "stopped"
+                break
+
+            page_url = build_ranking_page_url(
+                tab,
+                page_no,
+                period=period,
+                category=category,
+                year=year,
+                base_url=home_url,
+            )
+            self.logger.info("Ranking recommendations page: %s", page_url)
+            page = self.fetch(page_url)
+            pages_fetched += 1
+
+            access_state = detect_access_state(page)
+            if not access_state.ok:
+                raise AccessBlockedError(
+                    f"JavDB {label}页面访问受限: {access_state.message}",
+                    access_state=access_state,
+                )
+            if is_ranking_access_denied(page):
+                raise AccessBlockedError(
+                    f"JavDB {label}需要登录且有访问权限的账号，请更新 JavDB Cookie 后重试",
+                    access_state=access_state,
+                )
+
+            start_position = (page_no - 1) * 40 if tab == "top250" else len(items)
+            page_items = parse_ranking_recommendations_page(
+                page,
+                source_page=page_no,
+                start_position=start_position,
+            )
+            if not page_items:
+                stop_reason = "no_items"
+                break
+
+            for item in page_items:
+                source_url = str(item.get("source_url") or "").strip()
+                if not source_url or source_url in seen_urls:
+                    continue
+                seen_urls.add(source_url)
+                item = dict(item)
+                if tab != "top250":
+                    item["position"] = len(items) + 1
+                items.append(item)
+
+            if tab == "top250" and len(items) >= 250:
+                stop_reason = "limit_reached"
+                break
+            if page_no < page_limit and page_delay_seconds > 0:
                 time.sleep(float(page_delay_seconds))
 
         return {
