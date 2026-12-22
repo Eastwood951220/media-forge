@@ -12,6 +12,16 @@ class Fetcher:
         return "<html></html>"
 
 
+@pytest.fixture(autouse=True)
+def isolated_runtime_config(monkeypatch):
+    """These crawler unit tests must not connect to the configured application DB."""
+    monkeypatch.setattr(
+        spider_module,
+        "read_crawler_runtime_config",
+        lambda: CrawlerRuntimeConfig(),
+    )
+
+
 def test_incremental_list_phase_excludes_existing_codes_from_detail_tasks(monkeypatch) -> None:
     spider = JavdbSpider(fetcher=Fetcher())
     monkeypatch.setattr(
