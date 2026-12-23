@@ -1,5 +1,10 @@
 import {useState, useCallback, useEffect, useMemo} from "react";
-import {App, Drawer, List, Switch, Button, Space, Typography, Input, InputNumber, Select, DatePicker} from "antd";
+import {App, Drawer, List, Switch, Button, Typography, Input, InputNumber, Select, DatePicker} from "antd";
+import {HolderOutlined, LockOutlined} from "@ant-design/icons";
+import {DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors} from "@dnd-kit/core";
+import type {DragEndEvent} from "@dnd-kit/core";
+import {SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy} from "@dnd-kit/sortable";
+import {CSS} from "@dnd-kit/utilities";
 import dayjs from "dayjs";
 import JellyfinLibrarySelect from "@/components/common/JellyfinLibrarySelect";
 import type {FilterItemConfig} from "@/api/movie";
@@ -61,9 +66,69 @@ function DefaultValueInput({filterKey, value, onChange}: {filterKey: string; val
     return null;
 }
 
+interface SortableFilterRowProps {
+    filterKey: string;
+    label: string;
+    config: FilterItemConfig;
+    onChange: (key: string, partial: Partial<FilterItemConfig>) => void;
+}
+
+function SortableFilterRow({filterKey, label, config, onChange}: SortableFilterRowProps) {
+    const pinned = isPinnedMovieFilterField(filterKey);
+    const {attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging} = useSortable({
+        id: filterKey,
+        disabled: {draggable: pinned, droppable: pinned},
+    });
+
+    return (
+        <List.Item
+            ref={setNodeRef}
+            className={isDragging ? styles.filterConfigDragging : undefined}
+            style={{transform: CSS.Translate.toString(transform && {...transform, x: 0}), transition}}
+            data-testid={`filter-config-item-${filterKey}`}
+            data-filter-key={filterKey}
+        >
+            <div className={styles.filterConfigRow}>
+                {pinned ? (
+                    <span className={styles.filterConfigPinnedHandle} title="固定在末尾" aria-label="固定在末尾">
+                        <LockOutlined />
+                    </span>
+                ) : (
+                    <Button
+                        ref={setActivatorNodeRef}
+                        size="small"
+                        type="text"
+                        className={styles.filterConfigDragHandle}
+                        icon={<HolderOutlined />}
+                        {...attributes}
+                        {...listeners}
+                        aria-label={`拖动 ${label}`}
+                        title={`拖动 ${label} 调整顺序`}
+                    />
+                )}
+                <Typography.Text className={styles.filterConfigLabel}>{label}</Typography.Text>
+                <Switch
+                    size="small"
+                    checked={config.visible}
+                    onChange={(checked) => onChange(filterKey, {visible: checked})}
+                />
+                <DefaultValueInput
+                    filterKey={filterKey}
+                    value={config.defaultValue}
+                    onChange={(value) => onChange(filterKey, {defaultValue: value})}
+                />
+            </div>
+        </List.Item>
+    );
+}
+
 export default function FilterConfigDrawer({open, onClose, config, onSave}: FilterConfigDrawerProps) {
     const {message} = App.useApp();
     const [editingConfig, setEditingConfig] = useState<Record<string, FilterItemConfig>>({});
+    const sensors = useSensors(
+        useSensor(PointerSensor, {activationConstraint: {distance: 5}}),
+        useSensor(KeyboardSensor, {coordinateGetter: sortableKeyboardCoordinates}),
+    );
 
     useEffect(() => {
         if (open) {
@@ -75,7 +140,7 @@ export default function FilterConfigDrawer({open, onClose, config, onSave}: Filt
     const updateEditingConfig = useCallback((key: string, partial: Partial<FilterItemConfig>) => {
         setEditingConfig((prev) => ({
             ...prev,
-            [key]: {...(prev[key] ?? {visible: true, order: 0}), ...partial},
+            [key]: {...(prev[key] ?? {visible: true, order: filterConfigItems.find((item) => item.key === key)?.defaultOrder ?? 0}), ...partial},
         }));
     }, []);
 
@@ -88,19 +153,17 @@ export default function FilterConfigDrawer({open, onClose, config, onSave}: Filt
         [orderedFilterItems],
     );
 
-    const moveFilterItem = useCallback((key: string, direction: -1 | 1) => {
-        if (isPinnedMovieFilterField(key)) return;
+    const handleDragEnd = useCallback(({active, over}: DragEndEvent) => {
+        if (!over || active.id === over.id ||
+            isPinnedMovieFilterField(String(active.id)) || isPinnedMovieFilterField(String(over.id))) return;
         setEditingConfig((prev) => {
             const movable = sortMovieFilterConfigItems(filterConfigItems, prev)
                 .filter((item) => !isPinnedMovieFilterField(item.key));
-            const currentIndex = movable.findIndex((item) => item.key === key);
-            const targetIndex = currentIndex + direction;
-            if (currentIndex < 0 || targetIndex < 0 || targetIndex >= movable.length) {
-                return prev;
-            }
-            const reordered = [...movable];
-            const [moved] = reordered.splice(currentIndex, 1);
-            reordered.splice(targetIndex, 0, moved);
+            const currentIndex = movable.findIndex((item) => item.key === active.id);
+            const targetIndex = movable.findIndex((item) => item.key === over.id);
+            if (currentIndex < 0 || targetIndex < 0) return prev;
+
+            const reordered = arrayMove(movable, currentIndex, targetIndex);
             const updated = {...prev};
             reordered.forEach((item, index) => {
                 updated[item.key] = {
@@ -149,53 +212,31 @@ export default function FilterConfigDrawer({open, onClose, config, onSave}: Filt
                 </Button>
             }
         >
-            <List
-                dataSource={orderedFilterItems.map((item) => ({
-                    ...item,
-                    config: editingConfig[item.key] ?? {visible: true, order: item.defaultOrder},
-                }))}
-                renderItem={({key, label, config: itemConfig}) => {
-                    const pinned = isPinnedMovieFilterField(key);
-                    const movableIndex = movableFilterItems.findIndex((item) => item.key === key);
-                    return (
-                    <List.Item>
-                        <div
-                            className={styles.filterConfigRow}
-                            data-testid={`filter-config-item-${key}`}
-                            data-filter-key={key}
-                        >
-                            <Space size={0}>
-                                <Button
-                                    size="small"
-                                    type="text"
-                                    aria-label={`上移 ${label}`}
-                                    disabled={pinned || movableIndex <= 0}
-                                    onClick={() => moveFilterItem(key, -1)}
-                                >↑</Button>
-                                <Button
-                                    size="small"
-                                    type="text"
-                                    aria-label={`下移 ${label}`}
-                                    disabled={pinned || movableIndex < 0 || movableIndex >= movableFilterItems.length - 1}
-                                    onClick={() => moveFilterItem(key, 1)}
-                                >↓</Button>
-                            </Space>
-                            <Typography.Text className={styles.filterConfigLabel}>{label}</Typography.Text>
-                            <Switch
-                                size="small"
-                                checked={itemConfig.visible}
-                                onChange={(checked) => updateEditingConfig(key, {visible: checked})}
-                            />
-                            <DefaultValueInput
-                                filterKey={key}
-                                value={itemConfig.defaultValue}
-                                onChange={(val) => updateEditingConfig(key, {defaultValue: val})}
-                            />
-                        </div>
-                    </List.Item>
-                    );
+            <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
+                accessibility={{
+                    screenReaderInstructions: {
+                        draggable: "按空格开始拖动，方向键调整位置，再按空格放下，按 Escape 取消。",
+                    },
                 }}
-            />
+            >
+                <SortableContext items={movableFilterItems.map((item) => item.key)} strategy={verticalListSortingStrategy}>
+                    <List
+                        rowKey="key"
+                        dataSource={orderedFilterItems}
+                        renderItem={({key, label, defaultOrder}) => (
+                            <SortableFilterRow
+                                filterKey={key}
+                                label={label}
+                                config={editingConfig[key] ?? {visible: true, order: defaultOrder}}
+                                onChange={updateEditingConfig}
+                            />
+                        )}
+                    />
+                </SortableContext>
+            </DndContext>
         </Drawer>
     );
 }

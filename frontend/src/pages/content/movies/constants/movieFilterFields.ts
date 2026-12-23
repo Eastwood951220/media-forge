@@ -32,7 +32,6 @@ export const MOVIE_FILTER_CONFIG_ITEMS = [
     {key: "makerNot" as const, label: "排除片商", defaultOrder: 7},
     {key: "series" as const, label: "系列筛选", defaultOrder: 8},
     {key: "seriesNot" as const, label: "排除系列", defaultOrder: 9},
-    {key: "storageStatus" as const, label: "存储状态", defaultOrder: 10},
     {key: "ratingMin" as const, label: "最低评分", defaultOrder: 12},
     {key: "ratingMax" as const, label: "最高评分", defaultOrder: 13},
     {key: "actorsCountMin" as const, label: "最少演员", defaultOrder: 14},
@@ -44,10 +43,11 @@ export const MOVIE_FILTER_CONFIG_ITEMS = [
     {key: "sortBy" as const, label: "排序", defaultOrder: 20},
     {key: "jellyfinLastPlayedFrom" as const, label: "最近观看开始", defaultOrder: 22},
     {key: "jellyfinLastPlayedTo" as const, label: "最近观看结束", defaultOrder: 23},
-    {key: "scrapingStatus" as const, label: "刮削状态", defaultOrder: 24},
-    {key: "jellyfinWatchStatus" as const, label: "Jellyfin 观看状态", defaultOrder: 25},
-    {key: "jellyfinLibraryId" as const, label: "影视库筛选", defaultOrder: 27},
-    {key: "magnetType" as const, label: "磁力类型", defaultOrder: 26},
+    {key: "storageStatus" as const, label: "存储状态", defaultOrder: 24},
+    {key: "scrapingStatus" as const, label: "刮削状态", defaultOrder: 25},
+    {key: "jellyfinWatchStatus" as const, label: "Jellyfin 观看状态", defaultOrder: 26},
+    {key: "magnetType" as const, label: "磁力类型", defaultOrder: 27},
+    {key: "jellyfinLibraryId" as const, label: "影视库筛选", defaultOrder: 28},
 ];
 
 export const PINNED_MOVIE_FILTER_KEYS = [

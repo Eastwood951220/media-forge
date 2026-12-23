@@ -102,6 +102,31 @@
   width: 100%;
 }
 
+.filterConfigDragHandle {
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.filterConfigPinnedHandle {
+  display: inline-flex;
+  flex: 0 0 24px;
+  justify-content: center;
+  color: var(--app-muted-color, #64748b);
+}
+
+.filterConfigDragging {
+  position: relative;
+  z-index: 1;
+  background: var(--app-surface-color, #fff);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
 .filterConfigLabel {
   min-width: 80px;
 }

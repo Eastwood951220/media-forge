@@ -6,41 +6,12 @@ import type {MovieFilters} from "../hooks/useMovieFilters";
 import type {MovieFilterConfig, MovieFilterField} from "@/api/movie/types";
 import {
     JELLYFIN_WATCH_STATUS_OPTIONS,
+    MOVIE_FILTER_CONFIG_ITEMS,
     MOVIE_MAGNET_TYPE_OPTIONS,
     MOVIE_SCRAPING_STATUS_OPTIONS,
     sortMovieFilterConfigItems,
 } from "../constants";
 import styles from "../MovieListPage.module.less";
-
-// Module-level constant — defines all filter items with their default order
-const FILTER_ITEMS: {key: MovieFilterField; label: string; defaultOrder: number}[] = [
-    {key: "actors", label: "演员筛选", defaultOrder: 0},
-    {key: "actorsNot", label: "排除演员", defaultOrder: 1},
-    {key: "tags", label: "标签筛选", defaultOrder: 2},
-    {key: "tagsNot", label: "排除标签", defaultOrder: 3},
-    {key: "director", label: "导演筛选", defaultOrder: 4},
-    {key: "directorNot", label: "排除导演", defaultOrder: 5},
-    {key: "maker", label: "片商筛选", defaultOrder: 6},
-    {key: "makerNot", label: "排除片商", defaultOrder: 7},
-    {key: "series", label: "系列筛选", defaultOrder: 8},
-    {key: "seriesNot", label: "排除系列", defaultOrder: 9},
-    {key: "storageStatus", label: "存储状态", defaultOrder: 10},
-    {key: "ratingMin", label: "最低评分", defaultOrder: 12},
-    {key: "ratingMax", label: "最高评分", defaultOrder: 13},
-    {key: "actorsCountMin", label: "最少演员", defaultOrder: 14},
-    {key: "actorsCountMax", label: "最多演员", defaultOrder: 15},
-    {key: "releaseDateFrom", label: "发行开始", defaultOrder: 16},
-    {key: "releaseDateTo", label: "发行结束", defaultOrder: 17},
-    {key: "createdAtFrom", label: "入库开始", defaultOrder: 18},
-    {key: "createdAtTo", label: "入库结束", defaultOrder: 19},
-    {key: "sortBy", label: "排序", defaultOrder: 20},
-    {key: "jellyfinLastPlayedFrom", label: "最近观看开始", defaultOrder: 22},
-    {key: "jellyfinLastPlayedTo", label: "最近观看结束", defaultOrder: 23},
-    {key: "scrapingStatus", label: "刮削状态", defaultOrder: 24},
-    {key: "jellyfinWatchStatus", label: "Jellyfin 观看状态", defaultOrder: 25},
-    {key: "jellyfinLibraryId", label: "影视库筛选", defaultOrder: 27},
-    {key: "magnetType", label: "磁力类型", defaultOrder: 26},
-];
 
 // Date picker keys that are rendered as paired groups
 const DATE_PICKER_GROUPS: MovieFilterField[][] = [
@@ -122,7 +93,7 @@ export default function MovieFilterBar({filters, sort, filterConfig, onSearch, o
     };
 
     // Sort by config order, filter by visibility
-    const sortedItems = sortMovieFilterConfigItems(FILTER_ITEMS, filterConfig)
+    const sortedItems = sortMovieFilterConfigItems(MOVIE_FILTER_CONFIG_ITEMS, filterConfig)
         .filter((item) => filterConfig?.[item.key]?.visible !== false);
 
     const visibleKeys = new Set(sortedItems.map((item) => item.key));
