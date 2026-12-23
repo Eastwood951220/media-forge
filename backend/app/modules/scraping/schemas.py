@@ -21,6 +21,9 @@ class ScrapingConfig(BaseModel):
     metatube_token: str = ""
     jellyfin_base_url: str = ""
     jellyfin_api_key: str = ""
+    jellyfin_delete_media_root: str = ""
+    jellyfin_delete_webhook_enabled: bool = False
+    jellyfin_delete_webhook_secret: str = ""
     jellyfin_auto_refresh_enabled: bool = False
     jellyfin_watch_sync_enabled: bool = False
     jellyfin_watch_sync_schedule_type: str = "daily"
@@ -42,6 +45,9 @@ class ScrapingConfigUpdate(BaseModel):
     metatube_token: str | None = None
     jellyfin_base_url: str | None = None
     jellyfin_api_key: str | None = None
+    jellyfin_delete_media_root: str | None = None
+    jellyfin_delete_webhook_enabled: bool | None = None
+    jellyfin_delete_webhook_secret: str | None = None
     jellyfin_auto_refresh_enabled: bool | None = None
     jellyfin_watch_sync_enabled: bool | None = None
     jellyfin_watch_sync_schedule_type: str | None = None
@@ -55,3 +61,4 @@ class ScrapingConfigResponse(ScrapingConfig):
     metatube_token: str = ""
     metatube_token_configured: bool = False
     jellyfin_api_key_configured: bool = False
+    jellyfin_delete_webhook_secret_configured: bool = False

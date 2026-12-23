@@ -41,6 +41,7 @@ def run_scheduled_watch_sync() -> None:
                 db,
                 client,
                 fingerprint=config_fingerprint(config),
+                delete_config=config,
             )
     except Exception:
         logger.exception("Scheduled Jellyfin watch synchronization failed")

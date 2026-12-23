@@ -13,6 +13,10 @@ export interface ScrapingConfig {
   jellyfin_base_url: string
   jellyfin_api_key: string
   jellyfin_api_key_configured: boolean
+  jellyfin_delete_media_root: string
+  jellyfin_delete_webhook_enabled: boolean
+  jellyfin_delete_webhook_secret: string
+  jellyfin_delete_webhook_secret_configured: boolean
   jellyfin_auto_refresh_enabled: boolean
   jellyfin_watch_sync_enabled: boolean
   jellyfin_watch_sync_schedule_type: 'daily' | 'weekly'
@@ -32,6 +36,9 @@ export interface ScrapingConfigUpdate {
   metatube_token?: string
   jellyfin_base_url?: string
   jellyfin_api_key?: string
+  jellyfin_delete_media_root?: string
+  jellyfin_delete_webhook_enabled?: boolean
+  jellyfin_delete_webhook_secret?: string
   jellyfin_auto_refresh_enabled?: boolean
   jellyfin_watch_sync_enabled?: boolean
   jellyfin_watch_sync_schedule_type?: 'daily' | 'weekly'

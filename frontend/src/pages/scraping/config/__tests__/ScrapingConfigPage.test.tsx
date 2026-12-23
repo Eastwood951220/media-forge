@@ -56,6 +56,10 @@ const savedConfig = {
   jellyfin_api_key: '************5678',
   jellyfin_api_key_configured: true,
   jellyfin_auto_refresh_enabled: false,
+  jellyfin_delete_media_root: '',
+  jellyfin_delete_webhook_enabled: false,
+  jellyfin_delete_webhook_secret: '',
+  jellyfin_delete_webhook_secret_configured: false,
   jellyfin_watch_sync_enabled: false,
   jellyfin_watch_sync_schedule_type: 'daily' as const,
   jellyfin_watch_sync_time_of_day: '03:00',
@@ -137,6 +141,7 @@ describe('ScrapingConfigPage', () => {
     expect(vi.mocked(updateScrapingConfig).mock.calls[0][0]).toMatchObject({
       jellyfin_base_url: 'http://jellyfin:8096',
       jellyfin_auto_refresh_enabled: false,
+      jellyfin_delete_webhook_enabled: false,
       jellyfin_watch_sync_schedule_type: 'daily',
     })
     expect(vi.mocked(updateScrapingConfig).mock.calls[0][0]).not.toHaveProperty('jellyfin_api_key')
@@ -245,4 +250,20 @@ describe('ScrapingConfigPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '扫描目录' }))
     expect(await screen.findByText(/已刮削 3/)).toBeInTheDocument()
   })
+  it('offers Jellyfin deletion webhook configuration without enabling it by default', async () => {
+    renderPage()
+    await waitFor(() => expect(getScrapingConfig).toHaveBeenCalled())
+    expect(await screen.findByRole('switch', { name: 'Jellyfin 删除联动' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Jellyfin 删除联动' })).not.toBeChecked()
+    expect(screen.getByText(/X-Jellyfin-Webhook-Secret/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '生成 Webhook 密钥' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Jellyfin 删除联动' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存配置' }))
+    await waitFor(() => expect(updateScrapingConfig).toHaveBeenCalled())
+    expect(vi.mocked(updateScrapingConfig).mock.calls[0][0]).toMatchObject({
+      jellyfin_delete_webhook_enabled: true,
+      jellyfin_delete_webhook_secret: expect.stringMatching(/^[0-9a-f]{64}$/),
+    })
+  })
+
 })

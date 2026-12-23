@@ -52,6 +52,6 @@ export function listScrapingDirectories(
   )
 }
 
-export function revealScrapingSecret(field: 'api_key' | 'metatube_token' | 'jellyfin_api_key'): Promise<{ value: string }> {
+export function revealScrapingSecret(field: 'api_key' | 'metatube_token' | 'jellyfin_api_key' | 'jellyfin_delete_webhook_secret'): Promise<{ value: string }> {
   return request.post<{ value: string }>(`${BASE_URL}/config/secrets/${field}`, undefined, { isRepeatSubmit: false, showError: false })
 }

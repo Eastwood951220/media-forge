@@ -36,6 +36,7 @@ export interface JellyfinSyncResult {
   total_count: number
   matched_count: number
   ambiguous_count: number
+  delete_bound_count?: number
   synced_at: string
 }
 

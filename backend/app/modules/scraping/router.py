@@ -31,7 +31,7 @@ def get_scraping_config(_current_user: CurrentUser) -> dict:
 
 @router.post("/config/secrets/{field}")
 def reveal_scraping_secret(
-    field: Literal["api_key", "metatube_token", "jellyfin_api_key"],
+    field: Literal["api_key", "metatube_token", "jellyfin_api_key", "jellyfin_delete_webhook_secret"],
     response: Response,
     _current_user: CurrentUser,
 ) -> dict:

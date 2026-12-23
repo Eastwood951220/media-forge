@@ -1,4 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import hmac
+import logging
+import re
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.dependencies import CurrentUser, get_db
@@ -53,7 +57,7 @@ def refresh_libraries(_current_user: CurrentUser, db: Session = Depends(get_db))
     try:
         client = configured_client()
         results = refresh_configured_libraries(config, client=client)
-        membership = sync_jellyfin_library_membership(db, client, fingerprint=config_fingerprint(config))
+        membership = sync_jellyfin_library_membership(db, client, fingerprint=config_fingerprint(config), delete_config=config)
         return success(data={"libraries": [item.to_dict() for item in results], "membership": membership.to_dict()})
     except JellyfinError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
@@ -65,7 +69,7 @@ def refresh_libraries(_current_user: CurrentUser, db: Session = Depends(get_db))
 def sync_watch(_current_user: CurrentUser, db: Session = Depends(get_db)) -> dict:
     config = ScrapingConfigService().get_raw_config()
     try:
-        result = sync_jellyfin_watch_state(db, configured_client(), fingerprint=config_fingerprint(config))
+        result = sync_jellyfin_watch_state(db, configured_client(), fingerprint=config_fingerprint(config), delete_config=config)
         return success(data=result.to_dict())
     except JellyfinError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
@@ -84,3 +88,22 @@ def get_watch_status(_current_user: CurrentUser, db: Session = Depends(get_db)) 
         "last_success_at": state.last_success_at.isoformat() if valid else None,
         "last_error": state.last_error if valid else None,
     })
+
+
+@router.post("/webhook")
+def deletion_webhook(body: dict, db: Session = Depends(get_db),
+                     secret: str = Header(default="", alias="X-Jellyfin-Webhook-Secret")) -> dict:
+    from backend.app.modules.jellyfin.delete_webhook import process_delete_webhook
+
+    config = ScrapingConfigService().get_raw_config()
+    expected = str(config.get("jellyfin_delete_webhook_secret") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", expected) or not hmac.compare_digest(expected.encode(), secret.encode()):
+        raise HTTPException(status_code=401, detail="Webhook 密钥无效")
+    if not config.get("jellyfin_delete_webhook_enabled"):
+        raise HTTPException(status_code=403, detail="Jellyfin 删除联动未启用")
+    try:
+        return success(data=process_delete_webhook(db, body, config, configured_client()))
+    except Exception as exc:
+        db.rollback()
+        logging.getLogger(__name__).exception("Jellyfin deletion webhook failed")
+        raise HTTPException(status_code=502, detail="Jellyfin 云端删除未完成，请检查日志") from exc

@@ -180,6 +180,9 @@ class ScrapingConfigService:
         values["metatube_token"] = str(parsed.get("metatube_token") or "")
         values["jellyfin_base_url"] = str(parsed.get("jellyfin_base_url") or "").strip()
         values["jellyfin_api_key"] = str(parsed.get("jellyfin_api_key") or "")
+        values["jellyfin_delete_media_root"] = str(parsed.get("jellyfin_delete_media_root") or "").strip()
+        values["jellyfin_delete_webhook_enabled"] = _parse_bool(parsed.get("jellyfin_delete_webhook_enabled"))
+        values["jellyfin_delete_webhook_secret"] = str(parsed.get("jellyfin_delete_webhook_secret") or "")
         values["jellyfin_auto_refresh_enabled"] = _parse_bool(parsed.get("jellyfin_auto_refresh_enabled"))
         values["jellyfin_watch_sync_enabled"] = _parse_bool(parsed.get("jellyfin_watch_sync_enabled"))
         values["jellyfin_watch_sync_schedule_type"] = str(parsed.get("jellyfin_watch_sync_schedule_type") or "daily")
@@ -234,12 +237,29 @@ class ScrapingConfigService:
             token = str(incoming.get("jellyfin_api_key") or "")
             incoming["jellyfin_api_key"] = current.get("jellyfin_api_key", "") if not token or is_masked_token(token) else token
 
+        if "jellyfin_delete_media_root" in incoming:
+            root = str(incoming.get("jellyfin_delete_media_root") or "").strip()
+            if root:
+                from pathlib import PurePosixPath
+                path = PurePosixPath(root)
+                if path.anchor != "/" or path == PurePosixPath("/") or ".." in path.parts or "\\" in root or "\x00" in root:
+                    raise ValueError("Jellyfin 媒体根目录须为安全的绝对目录")
+                root = str(path)
+            incoming["jellyfin_delete_media_root"] = root
+        if "jellyfin_delete_webhook_secret" in incoming:
+            token = str(incoming.get("jellyfin_delete_webhook_secret") or "").strip()
+            incoming["jellyfin_delete_webhook_secret"] = current.get("jellyfin_delete_webhook_secret", "") if not token or is_masked_token(token) else token
+            if incoming["jellyfin_delete_webhook_secret"] and not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", incoming["jellyfin_delete_webhook_secret"]):
+                raise ValueError("Webhook 密钥须为 32–128 位字母、数字、下划线或连字符")
+
         merged = dict(current)
         merged.update(incoming)
         if "metadata_sources" in incoming and not merged.get("metatube_url"):
             raise ValueError("启用 MetaTube 来源前请配置 MetaTube Server 地址")
         validated = ScrapingConfig(**merged).model_dump()
         _validate_jellyfin_schedule(validated)
+        if validated["jellyfin_delete_webhook_enabled"] and not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", validated["jellyfin_delete_webhook_secret"]):
+            raise ValueError("启用删除联动前必须配置有效的 Webhook 密钥")
         self._write_config(validated if self.store is None else {key: validated[key] for key in incoming if key in validated})
         return self._public_config(validated)
 
@@ -254,6 +274,9 @@ class ScrapingConfigService:
         raw_jellyfin_key = str(config.get("jellyfin_api_key") or "")
         public["jellyfin_api_key"] = mask_token(raw_jellyfin_key)
         public["jellyfin_api_key_configured"] = bool(raw_jellyfin_key)
+        webhook_secret = str(config.get("jellyfin_delete_webhook_secret") or "")
+        public["jellyfin_delete_webhook_secret"] = mask_token(webhook_secret)
+        public["jellyfin_delete_webhook_secret_configured"] = bool(webhook_secret)
         return ScrapingConfigResponse(**public).model_dump()
 
     def _write_config(self, data: dict[str, Any]) -> None:

@@ -221,7 +221,7 @@ document-level variables:
 
 ## Testing
 
-The scraping configuration page also manages Jellyfin connection, library refresh, and scheduled watch-state synchronization. Its API wrapper is in `src/api/jellyfin/`.
+The scraping configuration page also manages Jellyfin connection, library refresh, and scheduled watch-state synchronization. Its API wrapper is in `src/api/jellyfin/`. The Jellyfin section also configures the opt-in cloud-folder deletion webhook; setup and safeguards are documented in [Jellyfin deletion webhook](../docs/verification/2026-12-23-jellyfin-delete-webhook.md).
 
 Vitest runs in `jsdom` with setup from `tests/setup.ts`.
 

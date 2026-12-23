@@ -25,16 +25,17 @@ def test_storage_reveal_requires_login_and_preserves_masked_config(client, auth_
         app.dependency_overrides.pop(get_storage_config_service, None)
 
 
-@pytest.mark.parametrize('field', ['api_key', 'metatube_token', 'jellyfin_api_key'])
+@pytest.mark.parametrize('field', ['api_key', 'metatube_token', 'jellyfin_api_key', 'jellyfin_delete_webhook_secret'])
 def test_scraping_saved_secret_reveal(client, auth_headers, tmp_path, monkeypatch, field):
     service = ScrapingConfigService(config_file=tmp_path / 'scraping.conf')
-    service.update_config(ScrapingConfigUpdate(**{field: 'saved-secret-value'}))
+    value = 'a' * 40 if field == 'jellyfin_delete_webhook_secret' else 'saved-secret-value'
+    service.update_config(ScrapingConfigUpdate(**{field: value}))
     monkeypatch.setattr('backend.app.modules.scraping.router.ScrapingConfigService', lambda: service)
     url = f'/api/scraping/config/secrets/{field}'
     assert client.post(url).status_code in (401, 403)
     response = client.post(url, headers=auth_headers)
     assert response.status_code == 200
-    assert response.json()['data'] == {'value': 'saved-secret-value'}
+    assert response.json()['data'] == {'value': value}
     assert response.headers['cache-control'] == 'no-store'
     assert client.post('/api/scraping/config/secrets/base_url', headers=auth_headers).status_code == 422
-    assert service.get_public_config()[field] != 'saved-secret-value'
+    assert service.get_public_config()[field] != value

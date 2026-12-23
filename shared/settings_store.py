@@ -7,7 +7,7 @@ from shared.database.session import get_session_factory
 
 SECRET_KEYS = {
     'storage': {'api_token'},
-    'scraping': {'api_key', 'metatube_token', 'jellyfin_api_key'},
+    'scraping': {'api_key', 'metatube_token', 'jellyfin_api_key', 'jellyfin_delete_webhook_secret'},
     'crawler_cookies': {'cookies', 'javbus_cookies', 'avjoho_cookies'},
 }
 NAMESPACES = frozenset({'crawler', 'storage', 'scraping', 'backup', 'movie_filters', 'crawler_cookies'})

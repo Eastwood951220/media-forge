@@ -53,3 +53,23 @@ def test_backend_client_preserves_movie_watch_sync_query() -> None:
 
     client = JellyfinClient("http://jellyfin:8096", "secret-key", transport=httpx.MockTransport(handler))
     assert client.get_items("root-id", 200, 200)["Items"] == []
+
+
+@pytest.mark.parametrize("item_status", [200, 404, 503])
+def test_delete_item_check_distinguishes_missing_and_unavailable(item_status):
+    def handler(request):
+        if request.url.path == "/System/Info":
+            return httpx.Response(200, json={"Id": "server"})
+        if request.url.path == "/Users":
+            return httpx.Response(200, json=[{"Id": "root-id", "Name": "root"}])
+        assert request.url.path == "/Items/item"
+        assert request.url.params["userId"] == "root-id"
+        return httpx.Response(item_status, json={"Id": "item"})
+
+    client = JellyfinClient("http://jellyfin:8096", "secret-key", transport=httpx.MockTransport(handler))
+    assert client.get_server_id() == "server"
+    if item_status == 503:
+        with pytest.raises(JellyfinError):
+            client.item_exists("item")
+    else:
+        assert client.item_exists("item") is (item_status == 200)

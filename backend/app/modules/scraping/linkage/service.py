@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from backend.app.models.media_linkage import MediaLinkageJob
 from backend.app.models.scraping_task import ScrapingTask
 
-SECRET_FIELDS = {"api_key", "metatube_token", "jellyfin_api_key"}
+SECRET_FIELDS = {"api_key", "metatube_token", "jellyfin_api_key", "jellyfin_delete_webhook_secret"}
 
 
 def now():

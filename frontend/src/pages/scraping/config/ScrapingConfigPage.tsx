@@ -47,6 +47,9 @@ type FormValues = {
   metatube_token?: string
   jellyfin_base_url: string
   jellyfin_api_key?: string
+  jellyfin_delete_media_root: string
+  jellyfin_delete_webhook_enabled: boolean
+  jellyfin_delete_webhook_secret?: string
   jellyfin_auto_refresh_enabled: boolean
   jellyfin_watch_sync_enabled: boolean
   jellyfin_watch_sync_schedule_type: 'daily' | 'weekly'
@@ -72,6 +75,7 @@ export default function ScrapingConfigPage() {
   const [metatubeTokenConfigured, setMetatubeTokenConfigured] = useState(false)
   const [jellyfinKeyConfigured, setJellyfinKeyConfigured] = useState(false)
   const [maskedJellyfinKey, setMaskedJellyfinKey] = useState('')
+  const [webhookSecretConfigured, setWebhookSecretConfigured] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [scanSummary, setScanSummary] = useState<ScrapingScanSummary | null>(null)
 
@@ -87,6 +91,9 @@ export default function ScrapingConfigPage() {
         metatube_token: '',
         jellyfin_base_url: config.jellyfin_base_url,
         jellyfin_api_key: '',
+        jellyfin_delete_media_root: config.jellyfin_delete_media_root ?? "",
+        jellyfin_delete_webhook_enabled: config.jellyfin_delete_webhook_enabled ?? false,
+        jellyfin_delete_webhook_secret: "",
         jellyfin_auto_refresh_enabled: config.jellyfin_auto_refresh_enabled,
         jellyfin_watch_sync_enabled: config.jellyfin_watch_sync_enabled,
         jellyfin_watch_sync_schedule_type: config.jellyfin_watch_sync_schedule_type,
@@ -99,6 +106,7 @@ export default function ScrapingConfigPage() {
       setMetatubeTokenConfigured(config.metatube_token_configured)
       setJellyfinKeyConfigured(config.jellyfin_api_key_configured)
       setMaskedJellyfinKey(config.jellyfin_api_key)
+      setWebhookSecretConfigured(config.jellyfin_delete_webhook_secret_configured ?? false)
     },
     [form],
   )
@@ -141,6 +149,8 @@ export default function ScrapingConfigPage() {
       metadata_sources: sources,
       metatube_url: values.metatube_url,
       jellyfin_base_url: values.jellyfin_base_url,
+      jellyfin_delete_media_root: values.jellyfin_delete_media_root,
+      jellyfin_delete_webhook_enabled: values.jellyfin_delete_webhook_enabled,
       jellyfin_auto_refresh_enabled: values.jellyfin_auto_refresh_enabled,
       jellyfin_watch_sync_enabled: values.jellyfin_watch_sync_enabled,
       jellyfin_watch_sync_schedule_type: values.jellyfin_watch_sync_schedule_type,
@@ -154,6 +164,7 @@ export default function ScrapingConfigPage() {
       payload.metatube_token = values.metatube_token.trim()
     }
     if (values.jellyfin_api_key?.trim()) payload.jellyfin_api_key = values.jellyfin_api_key.trim()
+    if (values.jellyfin_delete_webhook_secret?.trim()) payload.jellyfin_delete_webhook_secret = values.jellyfin_delete_webhook_secret.trim()
     return payload
   }
 
@@ -367,7 +378,7 @@ export default function ScrapingConfigPage() {
                   </Form.Item>
                 </div>
               </Card>
-              <JellyfinConfigSection configured={jellyfinKeyConfigured} maskedKey={maskedJellyfinKey} save={saveForJellyfin} />
+              <JellyfinConfigSection configured={jellyfinKeyConfigured} maskedKey={maskedJellyfinKey} webhookSecretConfigured={webhookSecretConfigured} save={saveForJellyfin} />
             </div>
 
             <div className={styles.sidePanel}>
