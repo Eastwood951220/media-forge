@@ -67,11 +67,11 @@ def parse_signin_state(html: str):
     return "unknown"
 
 
-def parse_topics(html: str, fid: str, base_url: str) -> list[Topic]:
+def parse_topics(html: str, fid: str, base_url: str, *, include_locked: bool = False) -> list[Topic]:
     soup = BeautifulSoup(html, "html.parser")
     found = {}
     for row in soup.select('tbody[id^="normalthread_"]'):
-        if row.select_one('img[src*="lock"], .thread_locked'):
+        if not include_locked and row.select_one('img[src*="lock"], .thread_locked'):
             continue
         link = row.select_one("a.xst")
         if not link:

@@ -1,3 +1,4 @@
+from backend.app.modules.sehuatang.catalog import router as sehuatang_catalog_router
 from backend.app.modules.sehuatang.router import router as sehuatang_router
 from backend.app.modules.sehuatang.scheduler import sehuatang_scheduler
 from backend.app.core.business_settings import initialize_business_settings
@@ -183,6 +184,7 @@ app.include_router(crawler_config_router)
 app.include_router(crawler_runs_router)
 app.include_router(crawler_schedules_router)
 app.include_router(sehuatang_router)
+app.include_router(sehuatang_catalog_router)
 app.include_router(crawler_agent_router)
 app.include_router(crawler_agent_page_actions_router)
 app.include_router(content_actresses_router)

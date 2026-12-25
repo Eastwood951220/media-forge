@@ -32,6 +32,8 @@ class SehuatangScheduler:
         self.scheduler.add_job(
             self.tick, "interval", seconds=30, max_instances=1, coalesce=True
         )
+        from .catalog import tick as collect_boards
+        self.scheduler.add_job(collect_boards, "interval", seconds=45, max_instances=1, coalesce=True)
         self.scheduler.start()
 
     def shutdown(self):
