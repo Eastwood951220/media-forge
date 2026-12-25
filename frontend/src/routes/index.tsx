@@ -252,12 +252,30 @@ const sehuatangHistoryRoute = createRoute({
   component: SehuatangHistoryPage,
 })
 
+const forumTopicsRoute = createRoute({
+  getParentRoute: () => layoutRoute, path: '/sehuatang/topics',
+  component: lazyRouteComponent(() => import('@/pages/sehuatang/catalog/CatalogPage'), 'TopicsPage'),
+})
+
+const forumJobsRoute = createRoute({
+  getParentRoute: () => layoutRoute, path: '/sehuatang/jobs',
+  component: lazyRouteComponent(() => import('@/pages/sehuatang/catalog/CatalogPage'), 'JobsPage'),
+})
+
+const forumSubscriptionsRoute = createRoute({
+  getParentRoute: () => layoutRoute, path: '/sehuatang/subscriptions',
+  component: lazyRouteComponent(() => import('@/pages/sehuatang/catalog/CatalogPage'), 'SubscriptionsPage'),
+})
+
 const routeTree = rootRoute.addChildren([
   initRoute,
   loginRoute,
   layoutRoute.addChildren([
     indexRoute,
     sehuatangIndexRoute,
+    forumTopicsRoute,
+    forumJobsRoute,
+    forumSubscriptionsRoute,
     sehuatangConfigRoute,
     sehuatangHistoryRoute,
     crawlerIndexRoute,

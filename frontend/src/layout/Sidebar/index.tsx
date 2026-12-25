@@ -77,6 +77,9 @@ const menuItems: MenuProps['items'] = [
     label: '色花堂',
     children: [
       { key: '/sehuatang/config', icon: <SettingOutlined />, label: '配置' },
+      { key: '/sehuatang/topics', label: '板块浏览' },
+      { key: '/sehuatang/jobs', label: '采集任务' },
+      { key: '/sehuatang/subscriptions', label: '订阅管理' },
       { key: '/sehuatang/history', icon: <HistoryOutlined />, label: '操作历史' },
     ],
   },

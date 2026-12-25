@@ -272,3 +272,7 @@ Jellyfin API Key support this. Agent tokens stored only as hashes cannot be reco
 回复池默认值来自 `shared/sehuatang_reply_messages.json`，新账号预填六条可编辑短句，不自动启用回帖。旧账号保留原值；「添加默认回复」按需追加缺少的默认句子，不覆盖现有输入。Docker 前端构建阶段会复制该共享 JSON。
 
 配置页状态卡提供「回帖」按钮，登录检测通过、账号和回帖已启用且有板块/回复池时可用。二次确认后进入现有执行队列，可绕过每周回帖休息日，但不绕过每日次数、回帖窗口、5 分钟操作间隔或服务端写入验收开关。连续点击复用待执行请求，结果不明须先核实；提示排队不代表发布成功。接口为 `POST /api/sehuatang/accounts/{id}/reply`，需要迁移 `20261218_0001`（动作表新增 `manual_requested`）。保存配置版本变化会取消未执行的手动请求，需要重新点击。
+
+色花堂菜单下的板块浏览、采集任务及订阅管理分别位于
+`/sehuatang/topics`、`/sehuatang/jobs` 和 `/sehuatang/subscriptions`。
+采集使用已绑定账号的 Docker Chrome，仅访问板块列表；订阅按小时扫描首页。

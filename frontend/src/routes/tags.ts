@@ -6,6 +6,9 @@ export type RouteTagMeta = {
 }
 
 const ROUTE_TAGS: Array<{ pattern: RegExp; meta: RouteTagMeta }> = [
+  { pattern: /^\/sehuatang\/topics$/, meta: { title: '板块浏览', activeMenu: '/sehuatang/topics' } },
+  { pattern: /^\/sehuatang\/jobs$/, meta: { title: '采集任务', activeMenu: '/sehuatang/jobs' } },
+  { pattern: /^\/sehuatang\/subscriptions$/, meta: { title: '订阅管理', activeMenu: '/sehuatang/subscriptions' } },
   {
     pattern: /^\/sehuatang\/history$/,
     meta: { title: '色花堂操作历史', activeMenu: '/sehuatang/history' },
