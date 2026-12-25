@@ -7,7 +7,7 @@ export interface SchedulePostprocessConfig {
   max_actors: number | null
   require_chinese_sub: boolean
   magnet_type: 'chinese_sub' | 'cracked' | 'both' | 'ltx' | null
-  flow: 'storage' | 'strm' | 'scrape'
+  flow: 'storage' | 'strm'
 }
 
 export interface CrawlerSchedule {

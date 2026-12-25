@@ -12,9 +12,8 @@ def test_scraped_cover_is_served_only_for_authenticated_scraped_movie(
     folder.mkdir(parents=True)
     image = b"\xff\xd8\xff\xd9"
     (folder / "folder.jpg").write_bytes(image)
-    (tmp_path / "scraping.conf").write_text(
-        f"scrape_root={scrape_root}\nmedia_root=/media\n", encoding="utf-8",
-    )
+    from shared.settings_store import SettingsStore
+    SettingsStore().write("scraping", {"scrape_root": str(scrape_root), "media_root": "/media"})
     movie = Movie(
         code="AAA-001", source_url="https://example.test/movie",
         scraping_status="scraped", scraping_folder="/media/AAA-001",
@@ -48,9 +47,8 @@ def test_scraped_cover_cannot_escape_configured_root(
     folder = scrape_root / "AAA-001"
     folder.mkdir()
     (folder / "folder.jpg").symlink_to(outside)
-    (tmp_path / "scraping.conf").write_text(
-        f"scrape_root={scrape_root}\nmedia_root=/media\n", encoding="utf-8",
-    )
+    from shared.settings_store import SettingsStore
+    SettingsStore().write("scraping", {"scrape_root": str(scrape_root), "media_root": "/media"})
     movie = Movie(
         code="AAA-001", source_url="https://example.test/movie",
         scraping_status="scraped", scraping_folder="/media/AAA-001",

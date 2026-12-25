@@ -16,7 +16,7 @@ def test_scan_requires_scrape_root(client, admin_user, tmp_path, monkeypatch) ->
     response = client.post("/api/scraping/scan", headers=headers)
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert "刮削目录" in response.json()["msg"]
+    assert "STRM 目录" in response.json()["msg"]
 
 
 def test_scan_returns_summary(client, admin_user, tmp_path, monkeypatch) -> None:

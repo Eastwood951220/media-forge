@@ -442,7 +442,7 @@ def test_subtask_completion_registers_linkage_in_the_same_transaction(storage_da
     with factory() as db:
         db.get(StorageMainTask, uuid.UUID(main_id)).config_snapshot = {"media_workflow": {"flow": "strm"}}
         db.commit()
-    linkage_config = {"base_url": "http://strm", "api_key": "test", "directory_id": 1, "scrape_root": str(tmp_path), "media_root": "/media", "metatube_url": "http://meta", "metadata_sources": ["metatube:FANZA"]}
+    linkage_config = {"base_url": "http://strm", "api_key": "test", "directory_id": 1, "scrape_root": str(tmp_path), "media_root": "/media"}
     monkeypatch.setattr("backend.app.modules.scraping.config.ScrapingConfigService.get_raw_config", lambda self: linkage_config)
 
     @event.listens_for(factory, "before_commit")

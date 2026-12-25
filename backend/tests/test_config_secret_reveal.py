@@ -25,7 +25,7 @@ def test_storage_reveal_requires_login_and_preserves_masked_config(client, auth_
         app.dependency_overrides.pop(get_storage_config_service, None)
 
 
-@pytest.mark.parametrize('field', ['api_key', 'metatube_token', 'jellyfin_api_key', 'jellyfin_delete_webhook_secret'])
+@pytest.mark.parametrize('field', ['api_key', 'jellyfin_api_key', 'jellyfin_delete_webhook_secret'])
 def test_scraping_saved_secret_reveal(client, auth_headers, tmp_path, monkeypatch, field):
     service = ScrapingConfigService(config_file=tmp_path / 'scraping.conf')
     value = 'a' * 40 if field == 'jellyfin_delete_webhook_secret' else 'saved-secret-value'

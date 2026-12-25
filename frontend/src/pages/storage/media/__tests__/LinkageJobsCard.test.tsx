@@ -19,7 +19,7 @@ describe('LinkageJobsCard', () => {
   it('shows failed stage and retries after explaining a possible duplicate STRM request', async () => {
     vi.mocked(listLinkageJobs).mockResolvedValue({ rows: [{
       id: 'one', status: 'failed', step: 'generate_sent', source_storage_task_id: null,
-      movie_count: 2, scraping_task_ids: [], error_message: '请求结果不确定',
+      movie_count: 2, error_message: '请求结果不确定',
       created_at: null, next_run_at: null, finished_at: null,
     }], total: 1 })
     vi.mocked(retryLinkageJob).mockResolvedValue({} as never)

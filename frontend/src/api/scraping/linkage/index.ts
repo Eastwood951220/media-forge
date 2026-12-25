@@ -7,7 +7,6 @@ export interface LinkageJob {
   source?: 'storage' | 'manual'
   source_storage_task_id: string | null
   movie_count: number
-  scraping_task_ids: string[]
   error_message: string | null
   created_at: string | null
   next_run_at: string | null

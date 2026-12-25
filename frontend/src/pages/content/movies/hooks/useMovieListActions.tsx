@@ -52,7 +52,7 @@ export function useMovieListActions(args: {
             />
           </div>
           <Typography.Text type="danger" className={styles.deleteWarning}>
-            删除云存储会同时删除云端番号文件夹及 NAS 上对应的 STRM 上层文件夹；已刮削的元数据也会一并删除。
+            删除云存储会同时删除云端番号文件夹及 NAS 上对应的 STRM 上层文件夹；已有的元数据也会一并删除。
           </Typography.Text>
         </div>
       ),

@@ -18,9 +18,6 @@ const EVENT_NAMES: RealtimeEventName[] = [
   'storage.sub.log.appended',
   'storage.queue.updated',
   'movie.storage.updated',
-  'scraping.task.updated',
-  'scraping.item.updated',
-  'scraping.item.log.appended',
   'movie.scraping.updated',
 ]
 

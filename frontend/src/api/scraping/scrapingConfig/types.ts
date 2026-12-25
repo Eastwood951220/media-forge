@@ -6,10 +6,6 @@ export interface ScrapingConfig {
   trigger_delay_seconds: number
   scrape_root: string
   media_root: string
-  metadata_sources: string[]
-  metatube_url: string
-  metatube_token: string
-  metatube_token_configured: boolean
   jellyfin_base_url: string
   jellyfin_api_key: string
   jellyfin_api_key_configured: boolean
@@ -31,9 +27,6 @@ export interface ScrapingConfigUpdate {
   trigger_delay_seconds?: number
   scrape_root?: string
   media_root?: string
-  metadata_sources?: string[]
-  metatube_url?: string
-  metatube_token?: string
   jellyfin_base_url?: string
   jellyfin_api_key?: string
   jellyfin_delete_media_root?: string

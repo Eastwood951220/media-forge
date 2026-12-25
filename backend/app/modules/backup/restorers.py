@@ -685,8 +685,6 @@ def restore_config(zip_file: ZipFile, include_sensitive_in_archive: bool) -> Res
                 payload = {key: value for key, value in payload.items() if key not in SECRET_KEYS.get("scraping", set())}
             service = ScrapingConfigService()
             current = service.get_raw_config()
-            # A full snapshot includes defaults that may not be explicitly
-            # configured (e.g. default MetaTube sources without a server URL).
             # Only apply actual changes through the normal partial validator.
             changed = {key: value for key, value in payload.items() if current.get(key) != value}
             service.update_config(ScrapingConfigUpdate(**changed))

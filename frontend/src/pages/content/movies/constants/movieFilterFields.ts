@@ -44,7 +44,7 @@ export const MOVIE_FILTER_CONFIG_ITEMS = [
     {key: "jellyfinLastPlayedFrom" as const, label: "最近观看开始", defaultOrder: 22},
     {key: "jellyfinLastPlayedTo" as const, label: "最近观看结束", defaultOrder: 23},
     {key: "storageStatus" as const, label: "存储状态", defaultOrder: 24},
-    {key: "scrapingStatus" as const, label: "刮削状态", defaultOrder: 25},
+    {key: "scrapingStatus" as const, label: "本地元数据", defaultOrder: 25},
     {key: "jellyfinWatchStatus" as const, label: "Jellyfin 观看状态", defaultOrder: 26},
     {key: "magnetType" as const, label: "磁力类型", defaultOrder: 27},
     {key: "jellyfinLibraryId" as const, label: "影视库筛选", defaultOrder: 28},

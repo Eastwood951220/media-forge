@@ -81,7 +81,7 @@ describe('RouteKeepAliveOutlet', () => {
     )
     expect(keepAlive).toHaveAttribute(
       'data-exclude',
-      '/login|/init|/crawler/runs|/storage/tasks|/scraping/tasks',
+      '/login|/init|/crawler/runs|/storage/tasks',
     )
     expect(await screen.findByText('tasks page')).toBeInTheDocument()
   })
@@ -92,13 +92,11 @@ describe('RouteKeepAliveOutlet', () => {
       '/init',
       '/crawler/runs',
       '/storage/tasks',
-      '/scraping/tasks',
     ])
     expect(isRouteCacheExcluded('/login')).toBe(true)
     expect(isRouteCacheExcluded('/init')).toBe(true)
     expect(isRouteCacheExcluded('/crawler/runs')).toBe(true)
     expect(isRouteCacheExcluded('/storage/tasks')).toBe(true)
-    expect(isRouteCacheExcluded('/scraping/tasks')).toBe(true)
     expect(isRouteCacheExcluded('/crawler/tasks')).toBe(false)
   })
 

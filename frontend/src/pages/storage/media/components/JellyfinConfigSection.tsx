@@ -52,7 +52,6 @@ export default function JellyfinConfigSection({ configured, maskedKey, webhookSe
 
   const refreshLists = () => {
     void queryClient.invalidateQueries({ queryKey: ['jellyfin', 'librarySnapshot'] })
-    void queryClient.invalidateQueries({ queryKey: ['scrapingTasks'] })
     void queryClient.invalidateQueries({ queryKey: ['crawlerTasks'] })
     void queryClient.invalidateQueries({ queryKey: ['movies'] })
     useJellyfinRefreshStore.getState().notify()

@@ -35,7 +35,7 @@ interface ScheduleFormDrawerProps {
 
 const DEFAULT_POSTPROCESS: SchedulePostprocessConfig = {
   only_unstored: true, min_rating: null, max_actors: null, require_chinese_sub: false,
-  magnet_type: null, flow: 'scrape',
+  magnet_type: null, flow: 'strm',
 }
 
 const WEEKDAY_OPTIONS = [
@@ -226,7 +226,6 @@ export default function ScheduleFormDrawer({
               <Select options={[
                 { value: 'storage', label: '仅存储' },
                 { value: 'strm', label: '存储 → 生成 STRM' },
-                { value: 'scrape', label: '存储 → 生成 STRM → 刮削' },
               ]} />
             </Form.Item>
             <Form.Item name="storage_mode" label="存储方式">

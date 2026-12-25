@@ -6,7 +6,6 @@ export const ROUTE_CACHE_EXCLUDE_PATHS = [
   '/init',
   '/crawler/runs',
   '/storage/tasks',
-  '/scraping/tasks',
 ]
 
 export type RouteCacheControl = {

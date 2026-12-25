@@ -92,11 +92,11 @@ describe('movie filter configuration', () => {
 
     render(<Harness />, { wrapper })
 
-    expect(await screen.findByText('刮削状态筛选')).toBeInTheDocument()
+    expect(await screen.findByText('本地元数据筛选')).toBeInTheDocument()
     expect(screen.getByText('磁力类型筛选')).toBeInTheDocument()
     expect(screen.getByText('影视库筛选')).toBeInTheDocument()
     const storage = screen.getByText('存储状态筛选')
-    const scraping = screen.getByText('刮削状态筛选')
+    const scraping = screen.getByText('本地元数据筛选')
     const watch = screen.getByText('Jellyfin 观看状态筛选')
     expect(storage.compareDocumentPosition(scraping) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(scraping.compareDocumentPosition(watch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

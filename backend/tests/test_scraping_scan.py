@@ -35,7 +35,7 @@ def _make_folder(root: Path, relative: str, *, strm=True, nfo=True, images=1) ->
 
 
 def _config(scrape_root: Path) -> dict:
-    return {"scrape_root": str(scrape_root), "media_root": "/media", "metadata_sources": ["javdb", "javbus"]}
+    return {"scrape_root": str(scrape_root), "media_root": "/media"}
 
 
 def test_judge_folder_requires_strm_nfo_and_image(tmp_path: Path) -> None:

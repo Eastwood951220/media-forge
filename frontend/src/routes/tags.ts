@@ -66,7 +66,7 @@ const ROUTE_TAGS: Array<{ pattern: RegExp; meta: RouteTagMeta }> = [
     },
   },
   { pattern: /^\/backup$/, meta: { title: '数据备份' } },
-  { pattern: /^\/storage\/config$/, meta: { title: '存储配置' } },
+  { pattern: /^\/storage\/config(?:\/media)?$/, meta: { title: '存储配置' } },
   { pattern: /^\/storage\/tasks$/, meta: { title: '存储任务' } },
   {
     pattern: /^\/storage\/tasks\/[^/]+$/,
@@ -84,15 +84,6 @@ const ROUTE_TAGS: Array<{ pattern: RegExp; meta: RouteTagMeta }> = [
       singletonKey: '/storage/tasks/subtasks/:id',
     },
   },
-  {
-    pattern: /^\/scraping\/tasks$/,
-    meta: { title: '刮削任务' },
-  },
-  {
-    pattern: /^\/scraping\/tasks\/[^/]+$/,
-    meta: { title: '刮削任务详情', activeMenu: '/scraping/tasks' },
-  },
-  { pattern: /^\/scraping\/config$/, meta: { title: '刮削配置' } },
 ]
 
 export function getRouteTagMeta(pathname: string): RouteTagMeta {

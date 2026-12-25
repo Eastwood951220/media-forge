@@ -6,14 +6,17 @@ import uuid
 
 from sqlalchemy import select
 
-from backend.app.models.scraping_task import ScrapingTask
 from backend.app.models.storage_task import StorageMainTask
 from backend.app.modules.jellyfin.refresh import snapshot_strm_files, refresh_libraries_for_paths
 from backend.app.modules.scraping.config import ScrapingConfigService, validate_run_config
-from backend.app.modules.scraping.scan import _scan_lock
+from backend.app.modules.scraping.paths import (
+    cloud_to_local,
+    code_from_folder_name,
+    local_to_cloud,
+    normalize_code,
+)
+from backend.app.modules.scraping.scan import _scan_lock, iter_movie_folders, movie_target_folders
 from backend.app.modules.scraping.strm import run_strm_generation
-from backend.app.modules.scraping.tasks.item_runner import _resolve_folder
-from backend.app.modules.scraping.tasks.service import ScrapingTaskService, MAX_TASK_ITEMS
 from backend.app.modules.scraping.linkage.service import now, SECRET_FIELDS
 from shared.database.models.content import Movie
 
@@ -44,16 +47,14 @@ def _runtime_config(job):
     current = current_config()
     snapshot = job.config_snapshot
     endpoints = ["base_url"]
-    if snapshot.get("auto_scrape_enabled", True):
-        endpoints.append("metatube_url")
     if snapshot.get("jellyfin_auto_refresh_enabled"):
         endpoints.append("jellyfin_base_url")
     for key in endpoints:
         if snapshot.get(key) and current.get(key) != snapshot.get(key):
-            label = {"base_url": "STRM", "metatube_url": "MetaTube", "jellyfin_base_url": "Jellyfin"}[key]
+            label = {"base_url": "STRM", "jellyfin_base_url": "Jellyfin"}[key]
             raise ValueError(f"{label} 服务地址已变更，请恢复原地址或创建新的联动任务")
     return {**snapshot,
-            **{key: snapshot.get(key) or current.get(key, "") for key in ("metatube_url", "jellyfin_base_url")},
+            **{key: snapshot.get(key) or current.get(key, "") for key in ("jellyfin_base_url",)},
             **{key: current.get(key, "") for key in SECRET_FIELDS}}
 
 
@@ -117,9 +118,7 @@ def advance_job(db, job):
             if reason:
                 raise ValueError(reason)
             if not Path(str(config.get("scrape_root") or "")).is_dir() or not config.get("scrape_root"):
-                raise ValueError("请先配置有效的刮削目录")
-            if job.movie_ids and config.get("auto_scrape_enabled", True) and not config.get("metatube_url"):
-                raise ValueError("请先配置 MetaTube Server 地址")
+                raise ValueError("请先配置有效的STRM 目录")
             context = {"before": _snapshot(config["scrape_root"]), "previous": {},
                        "changed": [], "quiet": 0, "polls": 0}
             job.context, job.step = context, "generate_sent"
@@ -133,7 +132,7 @@ def advance_job(db, job):
         elif job.step == "wait_files":
             root = Path(config["scrape_root"])
             if not root.is_dir():
-                raise ValueError("刮削目录不可访问，等待挂载恢复后重试")
+                raise ValueError("STRM 目录不可访问，等待挂载恢复后重试")
             current = _snapshot(str(root))
             changed = set(context.get("changed", []))
             changed.update(path for path, sig in current.items() if context.get("before", {}).get(path) != sig)
@@ -161,56 +160,10 @@ def advance_job(db, job):
                 _scan_directory(db, config)
             finally:
                 _scan_lock.release()
-            if job.source_key is None:
-                from backend.app.modules.content.movies.storage_status import normalized_movie_storage_status
-                candidates = []
-                folders = {}
-                for movie in db.scalars(select(Movie)):
-                    if normalized_movie_storage_status(movie) != "stored" or movie.scraping_status == "scraped":
-                        continue
-                    local, cloud = _resolve_folder(movie, config)
-                    if local is not None and any(Path(path).parent == local for path in context.get("changed", [])):
-                        candidates.append(str(movie.id))
-                        folders[str(movie.id)] = cloud
-                job.movie_ids = candidates
-                context["folders"] = folders
-            job.step = "create_scrape"
-        elif job.step == "create_scrape":
-            tasks = []
-            service = ScrapingTaskService(db)
-            needed = [str(movie.id) for movie in db.scalars(select(Movie).where(
-                Movie.id.in_([uuid.UUID(value) for value in job.movie_ids]),
-            )) if movie.scraping_status != "scraped"]
-            if not config.get("auto_scrape_enabled", True):
-                needed = []
-            for start in range(0, len(needed), MAX_TASK_ITEMS):
-                ids = [uuid.UUID(value) for value in needed[start:start + MAX_TASK_ITEMS]]
-                task = service.create_task(ids, job.created_by, config=config, commit=False)
-                task.linkage_job_id = job.id
-                task.config_snapshot = {**task.config_snapshot, "linkage_folders": context.get("folders", {})}
-                tasks.append(str(task.id))
-            context["scraping_task_ids"] = tasks
-            job.step = "scrape"
-            # Child tasks and phase transition share ONE transaction.
-        elif job.step == "scrape":
-            from backend.app.modules.scraping.tasks.worker import run_task
-            tasks = list(db.scalars(select(ScrapingTask).where(ScrapingTask.linkage_job_id == job.id)
-                                    .order_by(ScrapingTask.created_at, ScrapingTask.id)))
-            pending = next((task for task in tasks if task.status == "queued"), None)
-            if pending:
-                db.commit()
-                run_task(pending.id)
-                db.expire_all()
-                job.status = "queued"
-                job.next_run_at = now()
-                db.commit()
-                return
-            if any(task.status != "success" for task in tasks):
-                raise RuntimeError("自动刮削未全部成功，请查看关联刮削任务；重试仅处理未成功条目")
-            if len(tasks) != len(context.get("scraping_task_ids", [])):
-                raise RuntimeError("关联刮削任务已删除")
             job.step = "refresh"
-        elif job.step == "refresh":
+        elif job.step in {"refresh", "create_scrape", "scrape"}:
+            # Old checkpoints already completed the directory scan.
+            job.step = "refresh"
             if config.get("jellyfin_auto_refresh_enabled"):
                 results = refresh_libraries_for_paths(config, [Path(p) for p in context.get("changed", [])])
                 context["refresh_results"] = [result.to_dict() for result in results]
@@ -236,3 +189,34 @@ def advance_job(db, job):
         if job.step == "wait_files" and 'context' in locals():
             job.context = context
         _fail(db, job, exc, config)
+
+
+def _scan_index_folder(movie: Movie, scrape_root: str, media_root: str) -> tuple[Path | None, str]:
+    """Fall back to the scan index (walk the scrape root) when locations do not map."""
+    if not scrape_root or not Path(scrape_root).is_dir():
+        return None, ""
+    wanted = normalize_code(movie.code or "")
+    if not wanted:
+        return None, ""
+    candidates: list[Path] = []
+    for folder, *_rest in iter_movie_folders(Path(scrape_root)):
+        code = code_from_folder_name(folder.name)
+        if code and normalize_code(code) == wanted:
+            candidates.append(folder)
+    if not candidates:
+        return None, ""
+    chosen = sorted(candidates, key=str)[0]
+    cloud = local_to_cloud(scrape_root, media_root, chosen)
+    if cloud is None:
+        return None, ""
+    return chosen, cloud
+
+
+def _resolve_folder(movie: Movie, config: dict) -> tuple[Path | None, str]:
+    scrape_root = str(config.get("scrape_root") or "")
+    media_root = str(config.get("media_root") or "/media")
+    for target in movie_target_folders(movie):
+        local = cloud_to_local(scrape_root, media_root, target)
+        if local is not None and local.is_dir():
+            return local, target
+    return _scan_index_folder(movie, scrape_root, media_root)

@@ -34,10 +34,10 @@ def test_get_and_put_scraping_config(client, admin_user, tmp_path, monkeypatch) 
         "trigger_delay_seconds": 30,
         "scrape_root": "",
         "media_root": "/media",
-        "metadata_sources": ["metatube:JavBus", "metatube:FANZA"],
-        "metatube_url": "",
-        "metatube_token": "",
-        "metatube_token_configured": False,
+        "jellyfin_delete_media_root": "",
+        "jellyfin_delete_webhook_enabled": False,
+        "jellyfin_delete_webhook_secret": "",
+        "jellyfin_delete_webhook_secret_configured": False,
         "jellyfin_base_url": "",
         "jellyfin_api_key": "",
         "jellyfin_api_key_configured": False,
@@ -76,33 +76,11 @@ def test_get_and_put_scraping_config(client, admin_user, tmp_path, monkeypatch) 
     reordered = client.put(
         "/api/scraping/config",
         headers=headers,
-        json={"scrape_root": str(tmp_path), "metatube_url": "https://metatube.example", "metadata_sources": ["metatube:FANZA", "metatube:JavBus"]},
+        json={"scrape_root": str(tmp_path)},
     )
     assert reordered.status_code == HTTPStatus.OK
-    assert reordered.json()["data"]["metadata_sources"] == ["metatube:FANZA", "metatube:JavBus"]
     assert reordered.json()["data"]["scrape_root"] == str(tmp_path)
 
-
-def test_put_rejects_unknown_metadata_source(client, admin_user, tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("APP_CONFIG_DIR", str(tmp_path))
-    headers = _auth_headers(client, admin_user)
-    response = client.put(
-        "/api/scraping/config",
-        headers=headers,
-        json={"metadata_sources": ["unknown"]},
-    )
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-
-
-def test_metatube_providers_endpoint_returns_server_sources(client, admin_user, tmp_path, monkeypatch) -> None:
-    from backend.app.modules.scraping import router
-
-    monkeypatch.setenv("APP_CONFIG_DIR", str(tmp_path))
-    SettingsStore().write("scraping", {"metatube_url": "https://metatube.example"})
-    monkeypatch.setattr(router, "list_metatube_providers", lambda url: ["FANZA", "MGS"])
-    response = client.get("/api/scraping/metatube/providers", headers=_auth_headers(client, admin_user))
-    assert response.status_code == HTTPStatus.OK
-    assert response.json()["data"] == ["FANZA", "MGS"]
 
 
 def test_put_rejects_invalid_base_url(client, admin_user, tmp_path, monkeypatch) -> None:

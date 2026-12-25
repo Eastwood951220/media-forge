@@ -42,7 +42,7 @@ const DailyRecommendationPage = lazyRouteComponent(
 )
 const BackupPage = lazyRouteComponent(() => import('@/pages/backup/BackupPage'))
 const StorageConfigPage = lazyRouteComponent(
-  () => import('@/pages/storage/config/StorageConfigPage'),
+  () => import('@/pages/storage/config/SettingsPage'),
 )
 const StorageTaskListPage = lazyRouteComponent(
   () => import('@/pages/storage/tasks/StorageTaskListPage'),
@@ -52,13 +52,6 @@ const StorageTaskDetailPage = lazyRouteComponent(
 )
 const StorageSubTaskDetailPage = lazyRouteComponent(
   () => import('@/pages/storage/tasks/StorageSubTaskDetailPage'),
-)
-const ScrapingConfigPage = lazyRouteComponent(
-  () => import('@/pages/scraping/config/ScrapingConfigPage'),
-)
-const ScrapingTaskListPage = lazyRouteComponent(() => import('@/pages/scraping/tasks/TaskListPage'))
-const ScrapingTaskDetailPage = lazyRouteComponent(
-  () => import('@/pages/scraping/tasks/TaskDetailPage'),
 )
 
 const rootRoute = createRootRoute({
@@ -190,22 +183,18 @@ const storageSubTaskDetailRoute = createRoute({
   component: StorageSubTaskDetailPage,
 })
 
-const scrapingTasksRoute = createRoute({
-  getParentRoute: () => layoutRoute,
-  path: '/scraping/tasks',
-  component: ScrapingTaskListPage,
-})
-
-const scrapingTaskDetailRoute = createRoute({
-  getParentRoute: () => layoutRoute,
-  path: '/scraping/tasks/$id',
-  component: ScrapingTaskDetailPage,
-})
-
-const scrapingConfigRoute = createRoute({
+const legacyMediaConfigRoute = createRoute({
   getParentRoute: () => layoutRoute,
   path: '/scraping/config',
-  component: ScrapingConfigPage,
+  beforeLoad: () => {
+    throw redirect({ to: '/storage/config/media', replace: true })
+  },
+})
+
+const storageMediaRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: '/storage/config/media',
+  component: StorageConfigPage,
 })
 
 const contentMoviesRoute = createRoute({
@@ -283,9 +272,8 @@ const routeTree = rootRoute.addChildren([
     storageTasksRoute,
     storageTaskDetailRoute,
     storageSubTaskDetailRoute,
-    scrapingTasksRoute,
-    scrapingTaskDetailRoute,
-    scrapingConfigRoute,
+    legacyMediaConfigRoute,
+    storageMediaRoute,
     contentMoviesRoute,
     contentDailyRecommendationsRoute,
     contentActressesRoute,

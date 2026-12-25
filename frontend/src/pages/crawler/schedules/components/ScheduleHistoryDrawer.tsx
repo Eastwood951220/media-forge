@@ -103,8 +103,8 @@ export default function ScheduleHistoryDrawer({ schedule, onClose }: ScheduleHis
       },
     },
     {
-      title: 'STRM / 刮削', key: 'linkage', width: 140,
-      render: (_, record) => (record.linkage_jobs ?? []).length ? <Link to="/scraping/config">
+      title: 'STRM / Jellyfin', key: 'linkage', width: 140,
+      render: (_, record) => (record.linkage_jobs ?? []).length ? <Link to="/storage/config/media">
         {(record.linkage_jobs ?? []).some((job) => job.status === 'failed') ? '联动失败，查看' : '查看联动进度'}
       </Link> : '—',
     },

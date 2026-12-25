@@ -6,8 +6,8 @@ import pytest
 
 def config(root):
     return {"base_url": "http://strm", "api_key": "top-secret", "directory_id": 1,
-            "scrape_root": str(root), "media_root": "/media", "metatube_url": "http://meta",
-            "metadata_sources": ["metatube:FANZA"], "jellyfin_auto_refresh_enabled": False}
+            "scrape_root": str(root), "media_root": "/media",
+            "jellyfin_auto_refresh_enabled": False}
 
 
 def test_create_job_persists_nonsecret_settings_and_owner(db_session, admin_user, tmp_path):
@@ -89,68 +89,6 @@ def _movie(db, code="AB-001"):
     return movie
 
 
-def test_scraping_creation_is_atomic_and_does_not_repeat_after_restart(db_session, admin_user, tmp_path, monkeypatch):
-    from backend.app.modules.scraping.linkage import service, stages
-    from backend.app.models.scraping_task import ScrapingTask
-    movie = _movie(db_session)
-    job = service.create_job(db_session, admin_user.id, config(tmp_path), movie_ids=[movie.id])
-    job.step = "create_scrape"
-    job.context = {"folders": {str(movie.id): "/media/AB-001"}}
-    db_session.commit()
-    monkeypatch.setattr(stages, "current_config", lambda: config(tmp_path))
-    stages.advance_job(db_session, job)
-    assert job.step == "scrape"
-    task = db_session.query(ScrapingTask).one()
-    assert task.linkage_job_id == job.id
-    assert task.config_snapshot["linkage_folders"][str(movie.id)] == "/media/AB-001"
-    service.recover_jobs(db_session)
-    assert db_session.query(ScrapingTask).count() == 1
-    assert job.context["scraping_task_ids"] == [str(task.id)]
-
-
-def test_failed_creation_rolls_back_all_child_tasks(db_session, admin_user, tmp_path, monkeypatch):
-    from backend.app.modules.scraping.linkage import service, stages
-    from backend.app.models.scraping_task import ScrapingTask
-    first = _movie(db_session)
-    second = _movie(db_session, "B-002")
-    job = service.create_job(db_session, admin_user.id, config(tmp_path), movie_ids=[first.id, second.id])
-    job.step = "create_scrape"
-    db_session.commit()
-    monkeypatch.setattr(stages, "current_config", lambda: config(tmp_path))
-    monkeypatch.setattr(stages, "MAX_TASK_ITEMS", 1)
-    original = stages.ScrapingTaskService.create_task
-    calls = []
-    def create(self, *args, **kwargs):
-        calls.append(1)
-        if len(calls) == 2:
-            raise ValueError("second batch failed")
-        return original(self, *args, **kwargs)
-    monkeypatch.setattr(stages.ScrapingTaskService, "create_task", create)
-    stages.advance_job(db_session, job)
-    assert job.status == "failed"
-    assert job.step == "create_scrape"
-    assert db_session.query(ScrapingTask).count() == 0
-
-
-def test_partial_scraping_retry_preserves_successful_items(db_session, admin_user, tmp_path, monkeypatch):
-    from backend.app.modules.scraping.linkage import service, stages
-    from backend.app.models.scraping_task import ScrapingTask
-    first, second = _movie(db_session), _movie(db_session, "B-002")
-    job = service.create_job(db_session, admin_user.id, config(tmp_path), movie_ids=[first.id, second.id])
-    job.step = "create_scrape"
-    db_session.commit()
-    monkeypatch.setattr(stages, "current_config", lambda: config(tmp_path))
-    stages.advance_job(db_session, job)
-    task = db_session.query(ScrapingTask).one()
-    task.items[0].status, task.items[1].status = "success", "failed"
-    task.status = "partial_failed"
-    db_session.commit()
-    stages.advance_job(db_session, job)
-    assert job.status == "failed"
-    service.retry_job(db_session, job.id, admin_user.id)
-    assert [item.status for item in task.items] == ["success", "pending"]
-    assert task.status == "queued"
-
 
 def test_wait_timeout_is_failed_and_retry_restarts_poll_budget(db_session, admin_user, tmp_path, monkeypatch):
     from backend.app.modules.scraping.linkage import service, stages
@@ -165,25 +103,6 @@ def test_wait_timeout_is_failed_and_retry_restarts_poll_budget(db_session, admin
     service.retry_job(db_session, job.id, admin_user.id)
     assert job.context["polls"] == 0
     assert job.step == "wait_files"
-
-
-def test_worker_recovery_preserves_succeeded_items_in_linked_tasks(db_session, admin_user, tmp_path, monkeypatch):
-    from backend.app.modules.scraping.linkage import service, stages
-    from backend.app.models.scraping_task import ScrapingTask
-    movie = _movie(db_session)
-    job = service.create_job(db_session, admin_user.id, config(tmp_path), movie_ids=[movie.id])
-    job.step = "create_scrape"
-    db_session.commit()
-    monkeypatch.setattr(stages, "current_config", lambda: config(tmp_path))
-    stages.advance_job(db_session, job)
-    task = db_session.query(ScrapingTask).one()
-    task.status, task.items[0].status = "running", "running"
-    job.status = "running"
-    db_session.commit()
-    service.recover_jobs(db_session)
-    assert job.status == "queued"
-    assert task.status == "queued"
-    assert task.items[0].status == "pending"
 
 
 def test_partial_jellyfin_refresh_does_not_mark_success(db_session, admin_user, tmp_path, monkeypatch):
@@ -225,40 +144,6 @@ def test_manual_generation_is_queued_not_executed_inline(client, db_session, tes
     data = response.json()["data"]
     assert data["success"]
     assert db_session.get(MediaLinkageJob, uuid.UUID(data["job_id"])).status == "queued"
-
-
-def test_indexed_movie_without_storage_task_history_is_selected_after_manual_scan(db_session, admin_user, tmp_path, monkeypatch):
-    from backend.app.modules.scraping.linkage import service, stages
-    movie = _movie(db_session)
-    folder = tmp_path / "AB-001"
-    folder.mkdir()
-    path = folder / "AB-001.strm"
-    path.write_text("https://video")
-    job = service.create_job(db_session, admin_user.id, config(tmp_path), movie_ids=[])
-    job.step = "scan"
-    job.context = {"changed": [str(path)]}
-    db_session.commit()
-    monkeypatch.setattr(stages, "current_config", lambda: config(tmp_path))
-    stages.advance_job(db_session, job)
-    assert job.movie_ids == [str(movie.id)]
-    assert job.context["folders"][str(movie.id)] == "/media/AB-001"
-
-
-def test_linked_child_cannot_be_retried_as_independent_work(db_session, admin_user, tmp_path, monkeypatch):
-    from backend.app.modules.scraping.linkage import service, stages
-    from backend.app.modules.scraping.tasks.service import ScrapingTaskService
-    from backend.app.models.scraping_task import ScrapingTask
-    movie = _movie(db_session)
-    job = service.create_job(db_session, admin_user.id, config(tmp_path), movie_ids=[movie.id])
-    job.step = "create_scrape"
-    db_session.commit()
-    monkeypatch.setattr(stages, "current_config", lambda: config(tmp_path))
-    stages.advance_job(db_session, job)
-    task = db_session.query(ScrapingTask).one()
-    task.status = "failed"
-    db_session.commit()
-    with pytest.raises(ValueError, match="联动执行记录"):
-        ScrapingTaskService(db_session).retry_task(task.id, admin_user.id, config=config(tmp_path))
 
 
 def test_existing_target_strm_is_accepted_even_without_new_changes(db_session, admin_user, tmp_path, monkeypatch):
@@ -333,10 +218,8 @@ def test_automatic_generation_waits_a_full_idle_interval_and_restarts_on_storage
     assert job.step == "wait_files"
 
 
-def test_complete_linkage_scrapes_before_refreshing_jellyfin(db_session, admin_user, tmp_path, monkeypatch):
+def test_complete_linkage_scans_before_refreshing_jellyfin(db_session, admin_user, tmp_path, monkeypatch):
     from backend.app.modules.scraping.linkage import service, stages
-    from backend.app.modules.scraping.tasks import worker
-    from backend.app.models.scraping_task import ScrapingTask
     from backend.app.modules.scraping.strm import StrmRunResult
     from backend.app.modules.jellyfin.refresh import LibraryRefreshResult
     movie = _movie(db_session)
@@ -357,55 +240,39 @@ def test_complete_linkage_scrapes_before_refreshing_jellyfin(db_session, admin_u
         stages.advance_job(db_session, job)
     assert job.step == "scan"
     stages.advance_job(db_session, job)
-    stages.advance_job(db_session, job)
-    assert job.step == "scrape"
+    assert job.step == "refresh"
     order = []
-    def scrape(task_id):
-        task = db_session.get(ScrapingTask, task_id)
-        assert task.linkage_job_id == job.id
-        task.status = "success"
-        task.items[0].status = "success"
-        order.append("scrape")
-        db_session.commit()
     def refresh(config, paths):
-        assert order == ["scrape"]
+        assert order == []
         assert path in paths
         order.append("refresh")
         return [LibraryRefreshResult("library", "Movies", True)]
-    monkeypatch.setattr(worker, "run_task", scrape)
     monkeypatch.setattr(stages, "refresh_libraries_for_paths", refresh)
-    stages.advance_job(db_session, job)
-    stages.advance_job(db_session, job)
     stages.advance_job(db_session, job)
     assert job.status == "success"
     assert job.step == "done"
-    assert order == ["scrape", "refresh"]
+    assert order == ["refresh"]
 
 
-def test_linked_scrape_writes_to_persisted_folder_not_first_storage_location(db_session, admin_user, tmp_path, monkeypatch):
-    from backend.app.modules.scraping.tasks import item_runner
-    from backend.app.modules.scraping.tasks.service import ScrapingTaskService
-    from backend.app.modules.scraping.source_types import SourceMetadata
-    from backend.app.modules.scraping.images import ArtworkResult
-    movie = _movie(db_session)
-    movie.storage_summary = {"storage_status": "stored", "locations": [
-        {"target_folder": "/media/first/AB-001"}, {"target_folder": "/media/second/AB-001"},
-    ]}
-    first, second = tmp_path / "first" / "AB-001", tmp_path / "second" / "AB-001"
-    first.mkdir(parents=True)
-    second.mkdir(parents=True)
-    (second / "AB-001.strm").write_text("https://video")
-    cfg = {**config(tmp_path), "linkage_folders": {str(movie.id): "/media/second/AB-001"}}
-    task = ScrapingTaskService(db_session).create_task([movie.id], admin_user.id, config=cfg)
-    monkeypatch.setattr(item_runner, "fetch_by_priority", lambda *args, **kwargs: SourceMetadata(
-        site_key="FANZA", cover_url="https://cover", primary_image_url="https://cover",
-    ))
-    def artwork(folder, metadata, **kwargs):
-        (folder / "folder.jpg").write_bytes(b"fixture")
-        return ArtworkResult(written=1, available={"folder.jpg"})
-    monkeypatch.setattr(item_runner, "write_metatube_artwork", artwork)
-    item_runner.run_item(db_session, task.items[0], config=cfg)
-    assert task.items[0].status == "success"
-    assert (second / "movie.nfo").exists()
-    assert not (first / "movie.nfo").exists()
-    assert task.items[0].folder == "/media/second/AB-001"
+@pytest.mark.parametrize("step", ["create_scrape", "scrape"])
+def test_legacy_checkpoint_continues_to_refresh_without_generating_again(
+    db_session, admin_user, tmp_path, monkeypatch, step,
+):
+    from backend.app.modules.scraping.linkage import service, stages
+
+    cfg = config(tmp_path)
+    monkeypatch.setattr(stages, "current_config", lambda: cfg)
+    job = service.create_job(db_session, admin_user.id, cfg, movie_ids=[])
+    job.step = step
+    db_session.commit()
+    stages.advance_job(db_session, job)
+    assert job.step == "done"
+    assert job.status == "success"
+
+
+def test_removed_routes_are_not_registered():
+    from backend.app.main import app
+
+    paths = app.openapi()["paths"]
+    assert "/api/scraping/strm/run" in paths
+    assert not any(path.startswith(("/api/scraping/tasks", "/api/scraping/metatube")) for path in paths)

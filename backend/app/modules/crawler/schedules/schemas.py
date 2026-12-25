@@ -16,7 +16,12 @@ class PostprocessConfig(BaseModel):
     max_actors: int | None = Field(default=None, ge=0)
     require_chinese_sub: bool = False
     magnet_type: Literal["chinese_sub", "cracked", "both", "ltx"] | None = None
-    flow: Literal["storage", "strm", "scrape"] = "scrape"
+    flow: Literal["storage", "strm"] = "strm"
+
+    @field_validator("flow", mode="before")
+    @classmethod
+    def normalize_legacy_flow(cls, value):
+        return "strm" if value == "scrape" else value
 
 
 class CrawlerScheduleBase(BaseModel):

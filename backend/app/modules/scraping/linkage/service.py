@@ -8,9 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models.media_linkage import MediaLinkageJob
-from backend.app.models.scraping_task import ScrapingTask
 
-SECRET_FIELDS = {"api_key", "metatube_token", "jellyfin_api_key", "jellyfin_delete_webhook_secret"}
+SECRET_FIELDS = {"api_key", "jellyfin_api_key", "jellyfin_delete_webhook_secret"}
 
 
 def now():
@@ -36,7 +35,6 @@ def register_storage_completion(db, main, config):
     workflow = dict(main.config_snapshot or {}).get("media_workflow", {})
     if workflow.get("flow") == "storage":
         return None
-    config = {**config, "auto_scrape_enabled": workflow.get("flow") != "strm"}
     if validate_run_config(config):
         return None
     successful = sorted(
@@ -84,20 +82,6 @@ def owned_job(db, job_id, owner_id, *, lock=False):
     return job
 
 
-def reset_scraping_task(task):
-    for item in task.items:
-        if item.status != "success":
-            item.status = "pending"
-            item.step = "prepare"
-            item.error_message = None
-    task.status = "queued"
-    task.cancel_requested = False
-    task.finished_at = None
-    task.error_message = None
-    task.success_count = sum(item.status == "success" for item in task.items)
-    task.failed_count = task.skipped_count = 0
-
-
 def retry_job(db, job_id, owner_id):
     job = owned_job(db, job_id, owner_id, lock=True)
     if job.status != "failed":
@@ -105,14 +89,9 @@ def retry_job(db, job_id, owner_id):
     if job.step in {"generate", "generate_sent"}:
         from backend.app.modules.scraping.config import ScrapingConfigService
         config = ScrapingConfigService().get_raw_config()
-        workflow = {key: job.config_snapshot[key] for key in ("auto_scrape_enabled",) if key in job.config_snapshot}
-        job.config_snapshot = {**{key: value for key, value in config.items() if key not in SECRET_FIELDS}, **workflow}
+        job.config_snapshot = {key: value for key, value in config.items() if key not in SECRET_FIELDS}
     if job.step == "generate_sent":
         job.step = "generate"  # Explicit user retry authorizes a possible re-send.
-    if job.step == "scrape":
-        for task in db.scalars(select(ScrapingTask).where(ScrapingTask.linkage_job_id == job.id)):
-            if task.status in {"failed", "partial_failed", "cancelled", "running"}:
-                reset_scraping_task(task)
     if job.step == "wait_files":
         context = dict(job.context)
         context.update(polls=0, quiet=0)
@@ -133,11 +112,6 @@ def recover_jobs(db):
         else:
             job.status = "queued"
             job.next_run_at = now()
-    # Linked tasks run only in the linkage worker, under its database lock.
-    for task in db.scalars(select(ScrapingTask).where(
-        ScrapingTask.linkage_job_id.is_not(None), ScrapingTask.status == "running",
-    )):
-        reset_scraping_task(task)
     db.commit()
 
 
@@ -146,7 +120,7 @@ def serialize_job(job):
         "id": str(job.id), "status": job.status, "step": job.step,
         "source": "storage" if job.source_key else "manual",
         "source_storage_task_id": str(job.source_storage_task_id) if job.source_storage_task_id else None,
-        "movie_count": len(job.movie_ids), "scraping_task_ids": job.context.get("scraping_task_ids", []),
+        "movie_count": len(job.movie_ids),
         "error_message": job.error_message,
         "created_at": job.created_at.isoformat() if job.created_at else None,
         "next_run_at": job.next_run_at.isoformat() if job.next_run_at else None,

@@ -49,11 +49,6 @@ from backend.app.modules.scraping.linkage.router import router as linkage_router
 from backend.app.modules.scraping.linkage.worker import linkage_worker
 from backend.app.modules.jellyfin.router import router as jellyfin_router
 from backend.app.modules.jellyfin.scheduler import jellyfin_watch_scheduler
-from backend.app.models.scraping_task import ScrapingTask
-from backend.app.modules.scraping.tasks.worker import (
-    cleanup_interrupted_scraping_tasks,
-    ensure_scraping_worker_started,
-)
 from backend.app.modules.storage.config.router import router as storage_config_router
 from backend.app.modules.storage.index.router import router as storage_index_router
 from backend.app.modules.storage.tasks.router import router as storage_tasks_router
@@ -123,24 +118,6 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             storage_stopped = cleanup_interrupted_storage_tasks(session, StorageRuntimeState(get_redis()))
             if storage_stopped:
                 logger.info("Stopped %d interrupted storage tasks.", storage_stopped)
-
-            # Cleanup interrupted scraping tasks on startup
-            scraping_stopped = cleanup_interrupted_scraping_tasks(session)
-            if scraping_stopped:
-                logger.info("Failed %d interrupted scraping tasks.", scraping_stopped)
-
-            # Resume the scraping worker when the queue survived the restart.
-            try:
-                queued_scraping = (
-                    session.query(ScrapingTask.id)
-                    .filter(ScrapingTask.status == "queued")
-                    .first()
-                )
-                if queued_scraping is not None:
-                    ensure_scraping_worker_started()
-                    logger.info("Started scraping worker for queued tasks.")
-            except Exception:
-                logger.warning("Failed to start the scraping worker on startup", exc_info=True)
 
             # Finalize schedule runs stranded in "running" by the restart
             # cleanup above (their linked crawler runs are all terminal now).

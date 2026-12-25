@@ -3,10 +3,9 @@ import { useJellyfinRefreshStore } from '@/stores/useJellyfinRefreshStore'
 import { App as AntApp } from 'antd'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import ScrapingConfigPage from '../ScrapingConfigPage'
+import MediaSettingsPage from '../MediaSettingsPage'
 import {
   getScrapingConfig,
-  listMetatubeProviders,
   listScrapingDirectories,
   runScrapingScan,
   runScrapingStrm,
@@ -37,7 +36,6 @@ vi.mock('@/api/scraping/scrapingConfig', () => ({
   runScrapingStrm: vi.fn(),
   runScrapingScan: vi.fn(),
   listScrapingDirectories: vi.fn(),
-  listMetatubeProviders: vi.fn(),
 }))
 
 const savedConfig = {
@@ -48,10 +46,6 @@ const savedConfig = {
   trigger_delay_seconds: 30,
   scrape_root: '/mnt/media',
   media_root: '/media',
-  metadata_sources: ['metatube:JavBus', 'metatube:FANZA'],
-  metatube_url: 'http://127.0.0.1:2048',
-  metatube_token: '',
-  metatube_token_configured: false,
   jellyfin_base_url: 'http://jellyfin:8096',
   jellyfin_api_key: '************5678',
   jellyfin_api_key_configured: true,
@@ -70,16 +64,15 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}><AntApp>
-      <ScrapingConfigPage />
+      <MediaSettingsPage />
     </AntApp></QueryClientProvider>,
   )
 }
 
-describe('ScrapingConfigPage', () => {
+describe('MediaSettingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getScrapingConfig).mockResolvedValue(savedConfig)
-    vi.mocked(listMetatubeProviders).mockResolvedValue(['FANZA', 'JavBus', 'MGS'])
     vi.mocked(updateScrapingConfig).mockResolvedValue(savedConfig)
     vi.mocked(runScrapingStrm).mockResolvedValue({
       success: true,
@@ -215,25 +208,6 @@ describe('ScrapingConfigPage', () => {
     expect(vi.mocked(updateScrapingConfig).mock.calls[0][0].scrape_root).toBe('/mnt/media/Movies')
   })
 
-  it('saves reordered metadata sources', async () => {
-    renderPage()
-    await screen.findByDisplayValue('/mnt/media')
-    fireEvent.click(await screen.findByRole('button', { name: '下移 JavBus（MetaTube）' }))
-    fireEvent.click(screen.getByRole('button', { name: '保存配置' }))
-    await waitFor(() => expect(updateScrapingConfig).toHaveBeenCalled())
-    const payload = vi.mocked(updateScrapingConfig).mock.calls[0][0]
-    expect(payload.metadata_sources).toEqual(['metatube:FANZA', 'metatube:JavBus'])
-  })
-
-  it('enables a MetaTube source as a third ordered source', async () => {
-    renderPage()
-    await screen.findByDisplayValue('/mnt/media')
-    fireEvent.click(await screen.findByRole('switch', { name: '启用 MGS（MetaTube）' }))
-    fireEvent.click(screen.getByRole('button', { name: '保存配置' }))
-    await waitFor(() => expect(updateScrapingConfig).toHaveBeenCalled())
-    expect(vi.mocked(updateScrapingConfig).mock.calls[0][0].metadata_sources).toEqual(['metatube:JavBus', 'metatube:FANZA', 'metatube:MGS'])
-  })
-
   it('runs a scan and shows the summary', async () => {
     vi.mocked(runScrapingScan).mockResolvedValue({
       folders_scanned: 10,
@@ -248,7 +222,7 @@ describe('ScrapingConfigPage', () => {
     renderPage()
     await screen.findByDisplayValue('/mnt/media')
     fireEvent.click(screen.getByRole('button', { name: '扫描目录' }))
-    expect(await screen.findByText(/已刮削 3/)).toBeInTheDocument()
+    expect(await screen.findByText(/已有元数据 3/)).toBeInTheDocument()
   })
   it('offers Jellyfin deletion webhook configuration without enabling it by default', async () => {
     renderPage()

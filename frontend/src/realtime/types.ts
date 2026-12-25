@@ -105,14 +105,6 @@ export type MovieStorageUpdatedPayload = {
   storage_summary: Record<string, unknown>
 }
 
-export type ScrapingTaskUpdatedPayload = {
-  id: string
-  status: string
-  total_count: number
-  success_count: number
-  failed_count: number
-  skipped_count: number
-}
 
 export type MovieScrapingUpdatedPayload = {
   movie_id: string
@@ -138,9 +130,6 @@ export type RealtimeEventName =
   | 'storage.sub.log.appended'
   | 'storage.queue.updated'
   | 'movie.storage.updated'
-  | 'scraping.task.updated'
-  | 'scraping.item.updated'
-  | 'scraping.item.log.appended'
   | 'movie.scraping.updated'
 
 export type RealtimeHandler<TPayload = Record<string, unknown>> = (

@@ -22,9 +22,6 @@ export function getScrapingConfig(): Promise<ScrapingConfig> {
   return request.get<ScrapingConfig>(`${BASE_URL}/config`)
 }
 
-export function listMetatubeProviders(): Promise<string[]> {
-  return request.get<string[]>(`${BASE_URL}/metatube/providers`, undefined, { showError: false })
-}
 
 export function updateScrapingConfig(data: ScrapingConfigUpdate): Promise<ScrapingConfig> {
   return request.put<ScrapingConfig>(`${BASE_URL}/config`, data)
@@ -52,6 +49,6 @@ export function listScrapingDirectories(
   )
 }
 
-export function revealScrapingSecret(field: 'api_key' | 'metatube_token' | 'jellyfin_api_key' | 'jellyfin_delete_webhook_secret'): Promise<{ value: string }> {
+export function revealScrapingSecret(field: 'api_key' | 'jellyfin_api_key' | 'jellyfin_delete_webhook_secret'): Promise<{ value: string }> {
   return request.post<{ value: string }>(`${BASE_URL}/config/secrets/${field}`, undefined, { isRepeatSubmit: false, showError: false })
 }

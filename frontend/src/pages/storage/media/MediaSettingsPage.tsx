@@ -8,7 +8,6 @@ import {
   Input,
   Spin,
   Tag,
-  Typography,
 } from 'antd'
 import {
   ApiOutlined,
@@ -20,7 +19,6 @@ import {
 import {
   getScrapingConfig,
   revealScrapingSecret,
-  listMetatubeProviders,
   runScrapingScan,
   runScrapingStrm,
   updateScrapingConfig,
@@ -32,10 +30,9 @@ import { FullWidthNumberInput, SavedSecretInput } from '@/components/common'
 import DirectoryPathInput from './components/DirectoryPathInput'
 import LinkageJobsCard from './components/LinkageJobsCard'
 import { useQueryClient } from '@tanstack/react-query'
-import SourcePriorityList from './components/SourcePriorityList'
 import JellyfinConfigSection from './components/JellyfinConfigSection'
 import { getErrorMessage, isFormValidationError } from './utils/error'
-import styles from './ScrapingConfigPage.module.less'
+import styles from './MediaSettingsPage.module.less'
 
 type FormValues = {
   base_url: string
@@ -43,8 +40,6 @@ type FormValues = {
   directory_id: number
   trigger_delay_seconds: number
   scrape_root: string
-  metatube_url: string
-  metatube_token?: string
   jellyfin_base_url: string
   jellyfin_api_key?: string
   jellyfin_delete_media_root: string
@@ -59,7 +54,7 @@ type FormValues = {
 
 const DEFAULT_BASE_URL = 'http://192.168.0.36:12333'
 
-export default function ScrapingConfigPage() {
+export default function MediaSettingsPage() {
   const { message } = App.useApp()
   const queryClient = useQueryClient()
   const [form] = Form.useForm<FormValues>()
@@ -68,11 +63,6 @@ export default function ScrapingConfigPage() {
   const [running, setRunning] = useState(false)
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false)
   const [maskedApiKey, setMaskedApiKey] = useState('')
-  const [sources, setSources] = useState<string[]>(['metatube:JavBus', 'metatube:FANZA'])
-  const [metatubeProviders, setMetatubeProviders] = useState<string[]>([])
-  const [metatubeError, setMetatubeError] = useState(false)
-  const [metatubeLoading, setMetatubeLoading] = useState(false)
-  const [metatubeTokenConfigured, setMetatubeTokenConfigured] = useState(false)
   const [jellyfinKeyConfigured, setJellyfinKeyConfigured] = useState(false)
   const [maskedJellyfinKey, setMaskedJellyfinKey] = useState('')
   const [webhookSecretConfigured, setWebhookSecretConfigured] = useState(false)
@@ -87,8 +77,6 @@ export default function ScrapingConfigPage() {
         directory_id: config.directory_id ?? undefined,
         trigger_delay_seconds: config.trigger_delay_seconds,
         scrape_root: config.scrape_root,
-        metatube_url: config.metatube_url,
-        metatube_token: '',
         jellyfin_base_url: config.jellyfin_base_url,
         jellyfin_api_key: '',
         jellyfin_delete_media_root: config.jellyfin_delete_media_root ?? "",
@@ -102,8 +90,6 @@ export default function ScrapingConfigPage() {
       })
       setApiKeyConfigured(config.api_key_configured)
       setMaskedApiKey(config.api_key)
-      setSources(config.metadata_sources ?? [])
-      setMetatubeTokenConfigured(config.metatube_token_configured)
       setJellyfinKeyConfigured(config.jellyfin_api_key_configured)
       setMaskedJellyfinKey(config.jellyfin_api_key)
       setWebhookSecretConfigured(config.jellyfin_delete_webhook_secret_configured ?? false)
@@ -111,29 +97,17 @@ export default function ScrapingConfigPage() {
     [form],
   )
 
-  const loadProviders = useCallback(async () => {
-    setMetatubeLoading(true)
-    try {
-      setMetatubeProviders(await listMetatubeProviders())
-      setMetatubeError(false)
-    } catch {
-      setMetatubeError(true)
-    } finally {
-      setMetatubeLoading(false)
-    }
-  }, [])
 
   const loadConfig = useCallback(async () => {
     setLoading(true)
     try {
       applyConfig(await getScrapingConfig())
-      void loadProviders()
     } catch (error: unknown) {
       message.error(getErrorMessage(error))
     } finally {
       setLoading(false)
     }
-  }, [applyConfig, loadProviders, message])
+  }, [applyConfig, message])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Initial config load on mount is intentional.
@@ -146,8 +120,6 @@ export default function ScrapingConfigPage() {
       directory_id: values.directory_id,
       trigger_delay_seconds: values.trigger_delay_seconds,
       scrape_root: values.scrape_root,
-      metadata_sources: sources,
-      metatube_url: values.metatube_url,
       jellyfin_base_url: values.jellyfin_base_url,
       jellyfin_delete_media_root: values.jellyfin_delete_media_root,
       jellyfin_delete_webhook_enabled: values.jellyfin_delete_webhook_enabled,
@@ -160,9 +132,6 @@ export default function ScrapingConfigPage() {
     if (values.api_key?.trim()) {
       payload.api_key = values.api_key.trim()
     }
-    if (values.metatube_token?.trim()) {
-      payload.metatube_token = values.metatube_token.trim()
-    }
     if (values.jellyfin_api_key?.trim()) payload.jellyfin_api_key = values.jellyfin_api_key.trim()
     if (values.jellyfin_delete_webhook_secret?.trim()) payload.jellyfin_delete_webhook_secret = values.jellyfin_delete_webhook_secret.trim()
     return payload
@@ -171,7 +140,6 @@ export default function ScrapingConfigPage() {
   const persist = async (values: FormValues): Promise<ScrapingConfig> => {
     const updated = await updateScrapingConfig(buildPayload(values))
     applyConfig(updated)
-    void loadProviders()
     return updated
   }
 
@@ -179,7 +147,7 @@ export default function ScrapingConfigPage() {
     setSaving(true)
     try {
       await persist(await form.validateFields())
-      message.success('刮削配置已保存')
+      message.success('媒体服务配置已保存')
     } catch (error: unknown) {
       if (isFormValidationError(error)) return
       message.error(getErrorMessage(error))
@@ -295,34 +263,6 @@ export default function ScrapingConfigPage() {
               <Card
                 title={
                   <span className={styles.sectionTitle}>
-                    <ApiOutlined />
-                    MetaTube Server
-                  </span>
-                }
-                className={styles.formCard}
-              >
-                <div className={styles.fieldGrid}>
-                  <Form.Item
-                    name="metatube_url"
-                    label="MetaTube Server 地址"
-                    extra="保存后读取该服务当前启用的影片来源。"
-                    rules={[{ type: 'url', warningOnly: false, message: '请输入有效的服务地址' }]}
-                  >
-                    <Input placeholder="http://metatube-server:8080" />
-                  </Form.Item>
-                  <Form.Item label="MetaTube Token">
-                    <Form.Item name="metatube_token" noStyle>
-                      <SavedSecretInput configured={metatubeTokenConfigured} loadSavedValue={() => revealScrapingSecret('metatube_token')} placeholder={metatubeTokenConfigured ? '已配置，留空保持不变' : '未启用鉴权可留空'} />
-                    </Form.Item>
-                  </Form.Item>
-                </div>
-                {metatubeError && <Alert type="warning" showIcon title="暂时无法读取 MetaTube 来源，请检查服务地址和连接。" />}
-                {metatubeLoading && <Typography.Text type="secondary">正在读取 MetaTube 影片来源…</Typography.Text>}
-              </Card>
-
-              <Card
-                title={
-                  <span className={styles.sectionTitle}>
                     <ClockCircleOutlined />
                     自动触发
                   </span>
@@ -349,7 +289,7 @@ export default function ScrapingConfigPage() {
                 title={
                   <span className={styles.sectionTitle}>
                     <FolderOpenOutlined />
-                    刮削目录
+                    STRM 目录
                   </span>
                 }
                 className={styles.formCard}
@@ -358,23 +298,11 @@ export default function ScrapingConfigPage() {
                   <Form.Item
                     className={styles.fieldSpan2}
                     name="scrape_root"
-                    label="刮削目录（本地路径）"
-                    rules={[{ required: true, message: '请输入刮削目录' }]}
+                    label="STRM 目录（本地路径）"
+                    rules={[{ required: true, message: '请输入STRM 目录' }]}
                     extra="文件夹列表来自服务端文件系统；Docker 部署需先把宿主机目录挂载到容器。"
                   >
                     <DirectoryPathInput placeholder="/mnt/cd2/media" />
-                  </Form.Item>
-                </div>
-                <div className={styles.fieldGrid}>
-                  <Form.Item label="元数据源优先级" className={styles.fieldSpan2}>
-                    <SourcePriorityList
-                      sources={sources}
-                      availableSources={metatubeProviders.map((name) => `metatube:${name}`)}
-                      labels={{
-                        ...Object.fromEntries(metatubeProviders.map((name) => [`metatube:${name}`, `${name}（MetaTube）`])),
-                      }}
-                      onChange={setSources}
-                    />
                   </Form.Item>
                 </div>
               </Card>
@@ -419,8 +347,8 @@ export default function ScrapingConfigPage() {
                       showIcon
                       title={(
                         <span>
-                          扫描 {scanSummary.folders_scanned} 个文件夹，已刮削 {scanSummary.scraped_folders}，
-                          未刮削 {scanSummary.not_scraped_folders}，匹配 {scanSummary.matched_movies} 部电影
+                          扫描 {scanSummary.folders_scanned} 个文件夹，已有元数据 {scanSummary.scraped_folders}，
+                          无元数据 {scanSummary.not_scraped_folders}，匹配 {scanSummary.matched_movies} 部电影
                         </span>
                       )}
                     />

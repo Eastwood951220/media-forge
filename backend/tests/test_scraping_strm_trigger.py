@@ -14,7 +14,7 @@ from shared.database.models.content import Movie
 
 def _config(tmp_path):
     return {"base_url": "https://strm.example", "api_key": "secret", "directory_id": 1,
-            "trigger_delay_seconds": 30, "scrape_root": str(tmp_path), "metatube_url": "http://meta"}
+            "trigger_delay_seconds": 30, "scrape_root": str(tmp_path)}
 
 
 def _completed_storage(db, user):

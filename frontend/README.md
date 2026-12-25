@@ -72,12 +72,12 @@ status before rendering unauthenticated routes.
 
 Authenticated pages render inside `src/layout/`:
 
-- `Sidebar/` defines the main navigation groups: 仪表盘, 爬虫, 存储, 刮削, 内容管理.
+- `Sidebar/` defines the main navigation groups: 仪表盘, 爬虫, 存储, 内容管理.
 - `Header/` shows the current route title, theme toggle, user identity, and logout.
 - `TagsView/` tracks visited route tabs and tab actions.
 - `routeCache.tsx` wraps routed pages with `keepalive-for-react`. `/login`,
-  `/init`, and the task list pages `/crawler/runs`, `/storage/tasks`, and
-  `/scraping/tasks` are excluded (`ROUTE_CACHE_EXCLUDE_PATHS` in
+  `/init`, and the task list pages `/crawler/runs`, `and `/storage/tasks`
+  are excluded (`ROUTE_CACHE_EXCLUDE_PATHS` in
   `routeCacheControl.ts`) so those lists refresh on entry; detail routes stay
   cached.
 
@@ -104,9 +104,7 @@ Current route modules:
 | `/content/daily-recommendations` | `pages/content/daily-recommendations/DailyRecommendationPage.tsx` | Daily JavDB recommendations plus 热播 / TOP250 / 排行 tabs with save/storage actions and per-tab refresh schedules |
 | `/backup` | `pages/backup/BackupPage.tsx` | Manual/automatic backup and restore |
 | `/storage/config` | `pages/storage/config/StorageConfigPage.tsx` | CloudDrive2/storage target configuration |
-| `/scraping/tasks` | `pages/scraping/tasks/TaskListPage.tsx` | Scraping task list, progress, cancel/retry |
-| `/scraping/tasks/$id` | `pages/scraping/tasks/TaskDetailPage.tsx` | Scraping task detail, item results, cancel/retry |
-| `/scraping/config` | `pages/scraping/config/ScrapingConfigPage.tsx` | Scraping service config, folder picker, directory scan, and STRM generation trigger |
+| `/storage/config/media` | `pages/storage/media/MediaSettingsPage.tsx` | STRM generation, directory scan and Jellyfin libraries |
 | `/storage/tasks` | `pages/storage/tasks/StorageTaskListPage.tsx` | Storage main task list |
 | `/storage/tasks/$id` | `pages/storage/tasks/StorageTaskDetailPage.tsx` | Storage task detail and subtasks |
 | `/storage/tasks/subtasks/$id` | `pages/storage/tasks/StorageSubTaskDetailPage.tsx` | Storage subtask detail, files, logs, timeline |
@@ -140,9 +138,7 @@ Current API groups:
 - `storage/storageConfig/`: storage config and connection test.
 - `storage/storageIndex/`: storage index status and refresh.
 - `storage/storageTasks/`: storage push creation and task/subtask detail APIs.
-- `scraping/scrapingConfig/`: scraping service config, server-side folder browsing, directory scan, and MetaTube Server movie provider priority.
-- `scraping/tasks/`: scraping task list and detail, including an item drawer with persisted step history and logs.
-- `scraping/scrapingTasks/`: scraping task list/detail, create, cancel, and retry actions.
+- `scraping/scrapingConfig/`: STRM settings, server-side folder browsing and directory scan.
 
 The shared request layer is `src/request/`. It adds token injection, GET
 parameter normalization, repeat-submit checks, cancellation, optional GET cache,
@@ -221,7 +217,7 @@ document-level variables:
 
 ## Testing
 
-The scraping configuration page also manages Jellyfin connection, library refresh, and scheduled watch-state synchronization. Its API wrapper is in `src/api/jellyfin/`. The Jellyfin section also configures the opt-in cloud-folder deletion webhook; setup and safeguards are documented in [Jellyfin deletion webhook](../docs/verification/2026-12-23-jellyfin-delete-webhook.md).
+The STRM and Jellyfin tab in storage settings also manages Jellyfin connection, library refresh, and scheduled watch-state synchronization. Its API wrapper is in `src/api/jellyfin/`. The Jellyfin section also configures the opt-in cloud-folder deletion webhook; setup and safeguards are documented in [Jellyfin deletion webhook](../docs/verification/2026-12-23-jellyfin-delete-webhook.md).
 
 Vitest runs in `jsdom` with setup from `tests/setup.ts`.
 
@@ -248,18 +244,18 @@ npm test
 Configuration secret fields in storage and scraping use `SavedSecretInput`.
 The eye control requests the persisted value through an authenticated, non-cacheable
 API. Revealed values are separate from form edits, so viewing does not overwrite
-configuration on save. Storage API Token, scraping API Key, MetaTube Token and
+configuration on save. Storage API Token, STRM API Key and
 Jellyfin API Key support this. Agent tokens stored only as hashes cannot be recovered.
 
 
 ### 联动执行记录
 
-刮削配置页的 `components/LinkageJobsCard.tsx` 展示持久化联动进度，使用 `api/scraping/linkage` 与 TanStack Query 每 5 秒刷新。手动 STRM 触发返回受理结果与 `job_id`，页面刷新对应联动查询。关联刮削任务的 `linkage_job_id` 用于引导用户回到联动记录统一重试，避免创建脱离联动的重复任务。
+存储配置「STRM 与 Jellyfin」页签的 `components/LinkageJobsCard.tsx` 展示持久化联动进度，使用 `api/scraping/linkage` 与 TanStack Query 每 5 秒刷新。手动 STRM 触发返回受理结果与 `job_id`，页面刷新对应联动查询。
 
 
 ### 定时采集后续流程
 
-定时任务抽屉保留多任务选择，`postprocess_config` 保存本批筛选规则与后续预设，包含 `max_actors`（留空为不限制）。后续流程按存储→STRM→刮削的依赖顺序选择。历史抽屉展示本批筛选统计，并提供持久化联动入口；不使用影片列表的分页结果作为批次输入。
+定时任务抽屉保留多任务选择，`postprocess_config` 保存本批筛选规则与后续预设，包含 `max_actors`（留空为不限制）。后续流程按存储→STRM的依赖顺序选择。历史抽屉展示本批筛选统计，并提供持久化联动入口；不使用影片列表的分页结果作为批次输入。
 
 ## 色花堂模块
 

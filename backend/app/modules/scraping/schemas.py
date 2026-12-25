@@ -4,7 +4,6 @@ from pydantic import BaseModel, Field
 
 DEFAULT_BASE_URL = "http://192.168.0.36:12333"
 DEFAULT_MEDIA_ROOT = "/media"
-DEFAULT_METADATA_SOURCES = ["metatube:JavBus", "metatube:FANZA"]
 
 
 class ScrapingConfig(BaseModel):
@@ -16,9 +15,6 @@ class ScrapingConfig(BaseModel):
     trigger_delay_seconds: int = Field(default=30, ge=10, le=3600)
     scrape_root: str = ""
     media_root: str = DEFAULT_MEDIA_ROOT
-    metadata_sources: list[str] = Field(default_factory=lambda: list(DEFAULT_METADATA_SOURCES))
-    metatube_url: str = ""
-    metatube_token: str = ""
     jellyfin_base_url: str = ""
     jellyfin_api_key: str = ""
     jellyfin_delete_media_root: str = ""
@@ -40,9 +36,6 @@ class ScrapingConfigUpdate(BaseModel):
     trigger_delay_seconds: int | None = Field(default=None, ge=10, le=3600)
     scrape_root: str | None = None
     media_root: str | None = None
-    metadata_sources: list[str] | None = None
-    metatube_url: str | None = None
-    metatube_token: str | None = None
     jellyfin_base_url: str | None = None
     jellyfin_api_key: str | None = None
     jellyfin_delete_media_root: str | None = None
@@ -58,7 +51,5 @@ class ScrapingConfigUpdate(BaseModel):
 class ScrapingConfigResponse(ScrapingConfig):
     api_key: str = ""
     api_key_configured: bool = False
-    metatube_token: str = ""
-    metatube_token_configured: bool = False
     jellyfin_api_key_configured: bool = False
     jellyfin_delete_webhook_secret_configured: bool = False

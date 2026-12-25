@@ -116,16 +116,16 @@ def test_waits_for_dispatch_to_finish_before_processing_early_completed_runs(db_
     assert db_session.query(StorageMainTask).count() == 0
 
 
-def test_strm_only_job_retry_keeps_scraping_disabled(db_session, test_user, monkeypatch):
+def test_strm_retry_does_not_restore_removed_settings(db_session, test_user, monkeypatch):
     from backend.app.modules.scraping.linkage.service import create_job, retry_job
     from backend.app.modules.scraping.config import ScrapingConfigService
-    cfg = {'base_url': 'http://strm', 'api_key': 'secret', 'auto_scrape_enabled': False}
+    cfg = {'base_url': 'http://strm', 'api_key': 'secret'}
     job = create_job(db_session, test_user.id, cfg, movie_ids=[])
     job.status, job.step = 'failed', 'generate_sent'
     db_session.commit()
     monkeypatch.setattr(ScrapingConfigService, 'get_raw_config', lambda self: {'base_url': 'http://strm', 'api_key': 'new'})
     retry_job(db_session, job.id, test_user.id)
-    assert job.config_snapshot['auto_scrape_enabled'] is False
+    assert "auto_scrape_enabled" not in job.config_snapshot
     assert 'api_key' not in job.config_snapshot
 
 
@@ -147,7 +147,7 @@ def test_deleted_schedule_history_cannot_strand_pending_storage(db_session, test
     assert calls == [str(task.id)]
 
 
-def test_only_storage_and_strm_presets_are_respected(db_session, test_user):
+def test_storage_and_strm_presets_are_respected(db_session, test_user):
     from datetime import datetime, timezone
     from backend.app.modules.crawler.schedules.storage import process_schedule_run_completion
     from backend.app.modules.scraping.linkage.service import register_storage_completion
@@ -161,7 +161,7 @@ def test_only_storage_and_strm_presets_are_respected(db_session, test_user):
     assert register_storage_completion(db_session, task, cfg) is None
     task.config_snapshot = {**task.config_snapshot, 'media_workflow': {'flow': 'strm'}}
     job = register_storage_completion(db_session, task, cfg)
-    assert job.config_snapshot['auto_scrape_enabled'] is False
+    assert "auto_scrape_enabled" not in job.config_snapshot
 
 
 def test_atomic_creation_failure_leaves_no_storage_task(db_session, test_user, monkeypatch):

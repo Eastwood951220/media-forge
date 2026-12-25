@@ -70,7 +70,7 @@ export default function MovieFilterBar({filters, sort, filterConfig, onSearch, o
             {value: "stored", label: "已存储"},
         ]} />,
         magnetType: <Select className={styles.filterSelect} value={magnetType} onChange={(v) => patchForm({magnetType: v})} placeholder="磁力类型筛选" allowClear options={MOVIE_MAGNET_TYPE_OPTIONS} />,
-        scrapingStatus: <Select className={styles.filterSelect} value={scrapingStatus} onChange={(v) => patchForm({scrapingStatus: v})} placeholder="刮削状态筛选" allowClear options={MOVIE_SCRAPING_STATUS_OPTIONS} />,
+        scrapingStatus: <Select className={styles.filterSelect} value={scrapingStatus} onChange={(v) => patchForm({scrapingStatus: v})} placeholder="本地元数据筛选" allowClear options={MOVIE_SCRAPING_STATUS_OPTIONS} />,
         jellyfinLibraryId: <JellyfinLibrarySelect className={styles.filterSelect} value={form.jellyfinLibraryId} onChange={(v) => patchForm({jellyfinLibraryId: v})} />,
         jellyfinWatchStatus: <Select className={styles.filterSelect} value={jellyfinWatchStatus} onChange={(v) => patchForm({jellyfinWatchStatus: v})} placeholder="Jellyfin 观看状态筛选" allowClear options={JELLYFIN_WATCH_STATUS_OPTIONS} />,
         ratingMin: <InputNumber className={styles.filterNumber} placeholder="最低评分" min={0} max={5} step={0.1} value={ratingMin} onChange={(v) => patchForm({ratingMin: v ?? undefined})} />,

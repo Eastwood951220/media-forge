@@ -76,7 +76,7 @@ it('saves multiple tasks and the maximum actor count with the selected workflow'
       task_count: 2, tasks: [{ id: 'one', name: 'One', is_skip: false }, { id: 'two', name: 'Two', is_skip: false }],
       last_triggered_at: null, next_run_at: null, latest_run_status: null, created_at: '', updated_at: null,
       postprocess_config: { only_unstored: true, min_rating: 4, max_actors: 2, require_chinese_sub: true,
-        magnet_type: 'cracked', flow: 'scrape' },
+        magnet_type: 'cracked', flow: 'strm' },
     }} />)
   const max = await screen.findByLabelText(/最多演员数/)
   await user.clear(max)
@@ -84,5 +84,5 @@ it('saves multiple tasks and the maximum actor count with the selected workflow'
   await user.click(screen.getByRole('button', { name: '保存' }))
   await waitFor(() => expect(submit).toHaveBeenCalled())
   expect(submit.mock.calls[0][0]).toMatchObject({ task_ids: ['one', 'two'],
-    postprocess_config: { min_rating: 4, max_actors: 1, require_chinese_sub: true, flow: 'scrape' } })
+    postprocess_config: { min_rating: 4, max_actors: 1, require_chinese_sub: true, flow: 'strm' } })
 })

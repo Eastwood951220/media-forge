@@ -24,8 +24,8 @@ export const MOVIE_MAGNET_TYPE_OPTIONS: SelectOption[] = [
 ];
 
 export const MOVIE_SCRAPING_STATUS_OPTIONS: SelectOption[] = [
-    {value: "scraped", label: "已刮削"},
-    {value: "not_scraped", label: "未刮削"},
+    {value: "scraped", label: "已有元数据"},
+    {value: "not_scraped", label: "无元数据"},
 ];
 
 export const JELLYFIN_WATCH_STATUS_OPTIONS: SelectOption[] = [

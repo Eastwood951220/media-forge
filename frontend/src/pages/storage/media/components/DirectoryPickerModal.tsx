@@ -166,7 +166,7 @@ export default function DirectoryPickerModal({
         )}
 
         <Typography.Text type="secondary" className={styles.hint}>
-          列表来自服务端文件系统（Docker 部署时为容器内路径）。需要刮削的目录请先挂载到容器。
+          列表来自服务端文件系统（Docker 部署时为容器内路径）。STRM 所在目录请先挂载到容器。
         </Typography.Text>
       </div>
     </Modal>

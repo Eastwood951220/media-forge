@@ -11,12 +11,10 @@ from pydantic import ValidationError
 
 from backend.app.modules.scraping.schemas import (
     DEFAULT_MEDIA_ROOT,
-    DEFAULT_METADATA_SOURCES,
     ScrapingConfig,
     ScrapingConfigResponse,
     ScrapingConfigUpdate,
 )
-from backend.app.modules.scraping.metatube import is_metatube_source
 from shared.runtime_config import RuntimeConfigPaths
 
 
@@ -40,7 +38,7 @@ def _serialize_value(value: object) -> str:
         return ""
     text = str(value)
     if "\n" in text or "\r" in text:
-        raise ValueError("刮削配置值不能包含换行")
+        raise ValueError("媒体服务配置值不能包含换行")
     if not text or any(char.isspace() for char in text) or "#" in text:
         return json.dumps(text, ensure_ascii=False)
     return text
@@ -86,32 +84,13 @@ def _normalize_scrape_root(value: str | None) -> str:
         return ""
     path = Path(text)
     if not path.is_absolute():
-        raise ValueError("刮削目录必须是绝对路径")
+        raise ValueError("STRM 目录必须是绝对路径")
     if path.parent == path:
-        raise ValueError("刮削目录不能是文件系统根目录")
+        raise ValueError("STRM 目录不能是文件系统根目录")
     if not path.is_dir():
-        raise ValueError("刮削目录不存在或不是文件夹")
+        raise ValueError("STRM 目录不存在或不是文件夹")
     return str(path)
 
-
-def normalize_metadata_sources(items: object) -> list[str]:
-    if not isinstance(items, list):
-        return list(DEFAULT_METADATA_SOURCES)
-    legacy = {"javbus": "metatube:JavBus", "fanza": "metatube:FANZA"}
-    sources = []
-    for item in items:
-        source = legacy.get(str(item), str(item))
-        if is_metatube_source(source) and source not in sources:
-            sources.append(source)
-    return sources or list(DEFAULT_METADATA_SOURCES)
-
-
-def _parse_metadata_sources(raw: object) -> list[str]:
-    try:
-        parsed = json.loads(str(raw or ""))
-    except (TypeError, ValueError):
-        return list(DEFAULT_METADATA_SOURCES)
-    return normalize_metadata_sources(parsed)
 
 
 def _safe_media_root(raw: object) -> str:
@@ -175,9 +154,6 @@ class ScrapingConfigService:
         values["trigger_delay_seconds"] = _coerce_delay(parsed.get("trigger_delay_seconds"))
         values["scrape_root"] = str(parsed.get("scrape_root") or "").strip()
         values["media_root"] = _safe_media_root(parsed.get("media_root"))
-        values["metadata_sources"] = _parse_metadata_sources(parsed.get("metadata_sources"))
-        values["metatube_url"] = str(parsed.get("metatube_url") or "").strip()
-        values["metatube_token"] = str(parsed.get("metatube_token") or "")
         values["jellyfin_base_url"] = str(parsed.get("jellyfin_base_url") or "").strip()
         values["jellyfin_api_key"] = str(parsed.get("jellyfin_api_key") or "")
         values["jellyfin_delete_media_root"] = str(parsed.get("jellyfin_delete_media_root") or "").strip()
@@ -192,7 +168,6 @@ class ScrapingConfigService:
             return ScrapingConfig(**values).model_dump()
         except ValidationError:
             values["media_root"] = DEFAULT_MEDIA_ROOT
-            values["metadata_sources"] = list(DEFAULT_METADATA_SOURCES)
             return ScrapingConfig(**values).model_dump()
 
     def update_config(
@@ -209,30 +184,15 @@ class ScrapingConfigService:
             incoming.pop("trigger_delay_seconds", None)
         if "base_url" in incoming:
             incoming["base_url"] = _normalize_base_url(str(incoming.get("base_url") or ""))
-        if "metatube_url" in incoming:
-            incoming["metatube_url"] = _normalize_base_url(str(incoming.get("metatube_url") or ""))
         if "jellyfin_base_url" in incoming:
             incoming["jellyfin_base_url"] = _normalize_base_url(str(incoming.get("jellyfin_base_url") or ""))
         if "scrape_root" in incoming:
             incoming["scrape_root"] = _normalize_scrape_root(incoming.get("scrape_root"))
         if "media_root" in incoming:
             incoming["media_root"] = _normalize_media_root(incoming.get("media_root"))
-        if "metadata_sources" in incoming:
-            sources = [str(item) for item in (incoming.get("metadata_sources") or [])]
-            unknown = [item for item in sources if not is_metatube_source(item)]
-            if unknown:
-                raise ValueError(f"不支持的元数据源: {', '.join(unknown)}")
-            if not sources:
-                raise ValueError("元数据源不能为空")
-            if len(sources) != len(set(sources)):
-                raise ValueError("元数据源不能重复")
-            incoming["metadata_sources"] = sources
         if "api_key" in incoming:
             key = str(incoming.get("api_key") or "")
             incoming["api_key"] = current.get("api_key", "") if not key or is_masked_token(key) else key
-        if "metatube_token" in incoming:
-            token = str(incoming.get("metatube_token") or "")
-            incoming["metatube_token"] = current.get("metatube_token", "") if not token or is_masked_token(token) else token
         if "jellyfin_api_key" in incoming:
             token = str(incoming.get("jellyfin_api_key") or "")
             incoming["jellyfin_api_key"] = current.get("jellyfin_api_key", "") if not token or is_masked_token(token) else token
@@ -254,8 +214,6 @@ class ScrapingConfigService:
 
         merged = dict(current)
         merged.update(incoming)
-        if "metadata_sources" in incoming and not merged.get("metatube_url"):
-            raise ValueError("启用 MetaTube 来源前请配置 MetaTube Server 地址")
         validated = ScrapingConfig(**merged).model_dump()
         _validate_jellyfin_schedule(validated)
         if validated["jellyfin_delete_webhook_enabled"] and not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", validated["jellyfin_delete_webhook_secret"]):
@@ -268,9 +226,6 @@ class ScrapingConfigService:
         public = dict(config)
         public["api_key"] = mask_token(raw_key)
         public["api_key_configured"] = bool(raw_key)
-        raw_metatube_token = str(config.get("metatube_token") or "")
-        public["metatube_token"] = mask_token(raw_metatube_token)
-        public["metatube_token_configured"] = bool(raw_metatube_token)
         raw_jellyfin_key = str(config.get("jellyfin_api_key") or "")
         public["jellyfin_api_key"] = mask_token(raw_jellyfin_key)
         public["jellyfin_api_key_configured"] = bool(raw_jellyfin_key)
@@ -311,12 +266,12 @@ def validate_scrape_root(config: Mapping[str, Any]) -> str | None:
     """Return a human-readable reason when directory scanning is not runnable."""
     scrape_root = str(config.get("scrape_root") or "").strip()
     if not scrape_root:
-        return "未配置刮削目录"
+        return "未配置STRM 目录"
     path = Path(scrape_root)
     if not path.is_absolute():
-        return "刮削目录必须是绝对路径"
+        return "STRM 目录必须是绝对路径"
     if path.parent == path:
-        return "刮削目录不能是文件系统根目录"
+        return "STRM 目录不能是文件系统根目录"
     if not path.is_dir():
-        return "刮削目录不存在或不是文件夹"
+        return "STRM 目录不存在或不是文件夹"
     return None
